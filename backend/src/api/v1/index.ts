@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { authenticate } from '../../middleware/auth';
 
 // Import route modules
 import authRoutes from './auth/routes';
@@ -36,12 +37,14 @@ router.get('/', (req, res) => {
   });
 });
 
-// Mount route modules
+// Public authentication routes
 router.use('/auth', authRoutes);
-router.use('/farm', farmRoutes);
-router.use('/ai', aiRoutes);
-router.use('/community', communityRoutes);
-router.use('/market', marketRoutes);
-router.use('/planning', planningRoutes);
+
+// Protected domain routes
+router.use('/farm', authenticate, farmRoutes);
+router.use('/ai', authenticate, aiRoutes);
+router.use('/community', authenticate, communityRoutes);
+router.use('/market', authenticate, marketRoutes);
+router.use('/planning', authenticate, planningRoutes);
 
 export default router;

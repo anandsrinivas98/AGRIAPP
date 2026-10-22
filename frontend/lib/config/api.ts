@@ -5,7 +5,12 @@
 
 // Base URLs
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
-export const ML_SERVICE_URL = process.env.NEXT_PUBLIC_ML_SERVICE_URL || 'http://localhost:8000';
+export const ML_SERVICE_URL = (
+  process.env.NEXT_PUBLIC_ML_SERVICE_URL ||
+  (process.env.NODE_ENV === 'production'
+    ? 'https://anandsrinivas-agrisense-ml.hf.space'
+    : 'http://localhost:8000')
+).replace(/\/+$/, '');
 
 // API Versions
 export const API_V1_BASE = `${API_BASE_URL}/api/v1`;

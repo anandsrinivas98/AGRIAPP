@@ -1,0 +1,98 @@
+/**
+ * AgriSense V2 Design Tokens
+ * Organic-Modern Aesthetic: Botanical Forest + Warm Stone + Harvest Amber
+ * Strictly eliminates AI-purple gradients, generic neon glows, and uncalibrated spacing.
+ */
+
+:root {
+  /* Surface Colors */
+  --v2-canvas: #F8F7F4;
+  --v2-card: #FFFFFF;
+  --v2-card-secondary: #F3F1EC;
+  --v2-card-elevated: #FFFFFF;
+
+  /* Botanical Forest Tones */
+  --v2-forest-900: #0B2116;
+  --v2-forest-800: #0E2A1C;
+  --v2-forest-700: #16432C;
+  --v2-forest-600: #1E5C3C;
+  --v2-forest-500: #267A50;
+  --v2-forest-100: #E6EFEA;
+  --v2-forest-50: #F2F7F4;
+
+  /* Harvest Amber Accents (Alerts, Predictions, Highlights) */
+  --v2-amber-600: #D97706;
+  --v2-amber-500: #F59E0B;
+  --v2-amber-100: #FEF3C7;
+  --v2-amber-50: #FFFBEB;
+
+  /* Typography / Text Colors */
+  --v2-text-primary: #121814;
+  --v2-text-secondary: #4A5850;
+  --v2-text-muted: #7E8D84;
+  --v2-text-inverse: #FFFFFF;
+
+  /* Borders & Dividers */
+  --v2-border-subtle: rgba(14, 42, 28, 0.08);
+  --v2-border-active: rgba(14, 42, 28, 0.18);
+  --v2-border-strong: rgba(14, 42, 28, 0.28);
+
+  /* Shadows (Natural Diffuse Shadows, No Pure Black Drops) */
+  --v2-shadow-tactile: 0 1px 2px rgba(14, 42, 28, 0.04), 0 0 0 1px rgba(14, 42, 28, 0.06);
+  --v2-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.02), 0 6px 20px rgba(14, 42, 28, 0.04);
+  --v2-shadow-hover: 0 2px 8px rgba(0, 0, 0, 0.04), 0 14px 32px rgba(14, 42, 28, 0.07);
+  --v2-shadow-popover: 0 8px 30px rgba(14, 42, 28, 0.12);
+
+  /* Emil Kowalski Spring Curves & Timings */
+  --v2-spring-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --v2-spring-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --v2-transition-fast: 150ms var(--v2-spring-ease);
+  --v2-transition-normal: 260ms var(--v2-spring-ease);
+  --v2-transition-slow: 450ms var(--v2-spring-ease);
+
+  /* Radii */
+  --v2-radius-sm: 8px;
+  --v2-radius-md: 14px;
+  --v2-radius-lg: 20px;
+  --v2-radius-full: 9999px;
+}
+
+/* Base Body Application */
+.v2-canvas {
+  background-color: var(--v2-canvas);
+  color: var(--v2-text-primary);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+/* Subtle Micro-grain Texture */
+.v2-subtle-mesh {
+  background-image: radial-gradient(rgba(14, 42, 28, 0.04) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Tactile Card Class */
+.v2-card {
+  background: var(--v2-card);
+  border: 1px solid var(--v2-border-subtle);
+  border-radius: var(--v2-radius-lg);
+  box-shadow: var(--v2-shadow-card);
+  transition: transform var(--v2-transition-normal), box-shadow var(--v2-transition-normal), border-color var(--v2-transition-normal);
+}
+
+.v2-card:hover {
+  border-color: var(--v2-border-active);
+  box-shadow: var(--v2-shadow-hover);
+}
+
+/* Pill Badge */
+.v2-badge-forest {
+  background-color: var(--v2-forest-100);
+  color: var(--v2-forest-800);
+  border: 1px solid rgba(22, 67, 44, 0.12);
+}
+
+.v2-badge-amber {
+  background-color: var(--v2-amber-100);
+  color: var(--v2-amber-600);
+  border: 1px solid rgba(217, 119, 6, 0.16);
+}

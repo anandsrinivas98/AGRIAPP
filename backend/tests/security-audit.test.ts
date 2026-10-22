@@ -94,4 +94,20 @@ describe('End-to-End Application Cybersecurity & Hardening Audit', () => {
       expect([400, 422]).toContain(res.status);
     });
   });
+
+  describe('6. API v1 Auth Rate Limiting & API Documentation Security', () => {
+    it('should have rate limiters applied on /api/v1/auth/login', async () => {
+      const res = await request(app)
+        .post('/api/v1/auth/login')
+        .send({ email: 'invalid-email', password: '123' });
+      expect(res.headers).toHaveProperty('ratelimit-limit');
+    });
+
+    it('should have rate limiters applied on /api/v1/auth/register', async () => {
+      const res = await request(app)
+        .post('/api/v1/auth/register')
+        .send({ firstName: 'Test' });
+      expect(res.headers).toHaveProperty('ratelimit-limit');
+    });
+  });
 });

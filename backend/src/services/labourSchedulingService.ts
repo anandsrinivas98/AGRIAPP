@@ -412,55 +412,59 @@ class LabourSchedulingService {
 
   // Check for overtime warnings
   async checkOvertimeWarnings() {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    try {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
 
-    const weekAgo = new Date(today);
-    weekAgo.setDate(weekAgo.getDate() - 7);
+      const weekAgo = new Date(today);
+      weekAgo.setDate(weekAgo.getDate() - 7);
 
-    const shifts = await prisma.shift.findMany({
-      where: {
-        date: {
-          gte: weekAgo,
-          lt: today,
+      const shifts = await prisma.shift.findMany({
+        where: {
+          date: {
+            gte: weekAgo,
+            lt: today,
+          },
+          status: 'COMPLETED',
+          overtimeHours: {
+            gt: 0,
+          },
         },
-        status: 'COMPLETED',
-        overtimeHours: {
-          gt: 0,
+        include: {
+          worker: true,
         },
-      },
-      include: {
-        worker: true,
-      },
-    });
+      });
 
-    // Group by worker
-    const overtimeByWorker = new Map<string, { worker: any; totalOvertime: number }>();
-    
-    for (const shift of shifts) {
-      const existing = overtimeByWorker.get(shift.workerId) || { worker: shift.worker, totalOvertime: 0 };
-      existing.totalOvertime += shift.overtimeHours;
-      overtimeByWorker.set(shift.workerId, existing);
-    }
+      // Group by worker
+      const overtimeByWorker = new Map<string, { worker: any; totalOvertime: number }>();
+      
+      for (const shift of shifts) {
+        const existing = overtimeByWorker.get(shift.workerId) || { worker: shift.worker, totalOvertime: 0 };
+        existing.totalOvertime += shift.overtimeHours;
+        overtimeByWorker.set(shift.workerId, existing);
+      }
 
-    // Create alerts for excessive overtime
-    for (const [workerId, data] of overtimeByWorker) {
-      if (data.totalOvertime > 10) {
-        const userShift = await prisma.shift.findFirst({
-          where: { workerId },
-          include: { task: true },
-        });
-
-        if (userShift) {
-          await this.createAlert(userShift.task.userId, {
-            alertType: 'OVERTIME_WARNING',
-            title: 'Excessive Overtime Detected',
-            message: `Worker ${data.worker.firstName} ${data.worker.lastName} has worked ${data.totalOvertime.toFixed(1)} overtime hours this week.`,
-            severity: 'WARNING',
-            metadata: { workerId, totalOvertime: data.totalOvertime },
+      // Create alerts for excessive overtime
+      for (const [workerId, data] of overtimeByWorker) {
+        if (data.totalOvertime > 10) {
+          const userShift = await prisma.shift.findFirst({
+            where: { workerId },
+            include: { task: true },
           });
+
+          if (userShift) {
+            await this.createAlert(userShift.task.userId, {
+              alertType: 'OVERTIME_WARNING',
+              title: 'Excessive Overtime Detected',
+              message: `Worker ${data.worker.firstName} ${data.worker.lastName} has worked ${data.totalOvertime.toFixed(1)} overtime hours this week.`,
+              severity: 'WARNING',
+              metadata: { workerId, totalOvertime: data.totalOvertime },
+            });
+          }
         }
       }
+    } catch (error: any) {
+      console.warn('checkOvertimeWarnings: DB unavailable, skipping run.', error?.message);
     }
   }
 

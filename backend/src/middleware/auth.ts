@@ -19,8 +19,8 @@ export const authenticate = (req: AuthRequest, res: Response, next: NextFunction
       return;
     }
 
-    // Verify token
-    const decoded = jwt.verify(token, config.jwt.secret) as any;
+    // Verify token with explicit algorithm check
+    const decoded = jwt.verify(token, config.jwt.secret, { algorithms: ['HS256'] }) as any;
     req.user = decoded;
     
     next();

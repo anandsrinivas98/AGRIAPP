@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { AuthController } from './controller';
 import { validateRegistration, validateLogin, validatePasswordReset } from './validators';
+import { authLimiter, otpLimiter } from '../../../middleware/rateLimiter';
 
 const router = Router();
 const authController = new AuthController();
@@ -12,7 +13,7 @@ const authController = new AuthController();
  *     summary: Register a new user
  *     tags: [Authentication]
  */
-router.post('/register', validateRegistration, authController.register);
+router.post('/register', authLimiter, validateRegistration, authController.register);
 
 /**
  * @swagger
@@ -21,7 +22,7 @@ router.post('/register', validateRegistration, authController.register);
  *     summary: Verify email with OTP
  *     tags: [Authentication]
  */
-router.post('/verify-email', authController.verifyEmail);
+router.post('/verify-email', otpLimiter, authController.verifyEmail);
 
 /**
  * @swagger
@@ -30,7 +31,7 @@ router.post('/verify-email', authController.verifyEmail);
  *     summary: Login user
  *     tags: [Authentication]
  */
-router.post('/login', validateLogin, authController.login);
+router.post('/login', authLimiter, validateLogin, authController.login);
 
 /**
  * @swagger
@@ -39,7 +40,7 @@ router.post('/login', validateLogin, authController.login);
  *     summary: Request password reset
  *     tags: [Authentication]
  */
-router.post('/forgot-password', authController.forgotPassword);
+router.post('/forgot-password', authLimiter, authController.forgotPassword);
 
 /**
  * @swagger
@@ -48,7 +49,7 @@ router.post('/forgot-password', authController.forgotPassword);
  *     summary: Reset password with token
  *     tags: [Authentication]
  */
-router.post('/reset-password', validatePasswordReset, authController.resetPassword);
+router.post('/reset-password', authLimiter, validatePasswordReset, authController.resetPassword);
 
 /**
  * @swagger
@@ -57,6 +58,6 @@ router.post('/reset-password', validatePasswordReset, authController.resetPasswo
  *     summary: Refresh access token
  *     tags: [Authentication]
  */
-router.post('/refresh', authController.refreshToken);
+router.post('/refresh', authLimiter, authController.refreshToken);
 
 export default router;

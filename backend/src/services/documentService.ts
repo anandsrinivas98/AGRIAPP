@@ -268,29 +268,32 @@ class DocumentService {
 
   // ─── Private helpers ────────────────────────────────────────────────────────
 
-  private sessionKey(sessionId: string): string {
+  private sessionKey(sessionId: string, userId?: string): string {
+    if (userId) {
+      return `doc_session:${userId}:${sessionId}`;
+    }
     return `doc_session:${sessionId}`;
   }
 
-  private async getSessionDocs(sessionId: string): Promise<SessionDocs> {
-    const key = this.sessionKey(sessionId);
+  private async getSessionDocs(sessionId: string, userId?: string): Promise<SessionDocs> {
+    const key = this.sessionKey(sessionId, userId);
 
     // Try Redis first
     const cached = await cacheService.get<SessionDocs>(key);
     if (cached) return cached;
 
     // Fallback to memory
-    return this.memoryStore.get(sessionId) ?? { chunks: [], filenames: [], hashes: [] };
+    return this.memoryStore.get(key) ?? { chunks: [], filenames: [], hashes: [] };
   }
 
-  private async saveSessionDocs(sessionId: string, docs: SessionDocs): Promise<void> {
-    const key = this.sessionKey(sessionId);
+  private async saveSessionDocs(sessionId: string, docs: SessionDocs, userId?: string): Promise<void> {
+    const key = this.sessionKey(sessionId, userId);
 
     // Save to Redis with TTL
     await cacheService.set(key, docs, CHUNK_TTL);
 
     // Also save to memory as fallback
-    this.memoryStore.set(sessionId, docs);
+    this.memoryStore.set(key, docs);
   }
 }
 

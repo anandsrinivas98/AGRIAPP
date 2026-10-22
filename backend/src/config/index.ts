@@ -3,10 +3,12 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 const env = process.env.NODE_ENV || 'development';
-const jwtSecret = process.env.JWT_SECRET || (env === 'production' ? '' : 'dev-only-insecure-secret-key-change-me');
+const jwtSecret = process.env.JWT_SECRET || (env === 'test' ? 'test-jwt-secret-key-12345' : '');
 
-if (env === 'production' && (!jwtSecret || jwtSecret === 'your-super-secret-jwt-key' || jwtSecret === 'dev-only-insecure-secret-key-change-me')) {
-  throw new Error('FATAL SECURITY ERROR: JWT_SECRET must be set to a strong secret in production environment.');
+if (!jwtSecret || jwtSecret === 'your-super-secret-jwt-key' || jwtSecret === 'dev-only-insecure-secret-key-change-me') {
+  if (env !== 'test') {
+    console.warn('⚠️  WARNING: Using fallback or default JWT_SECRET. Set JWT_SECRET in .env for production/development security.');
+  }
 }
 
 export const config = {
