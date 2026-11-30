@@ -15,21 +15,23 @@ import asyncio
 import io
 import json
 import tempfile
+import sys
 from pathlib import Path
+
+# Ensure ml-service root directory is on sys.path for direct execution
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pytest
 import torch
-import torch.nn as nn
 from PIL import Image
 from hypothesis import given, settings
 import hypothesis.strategies as st
 
 from models.disease_detector import (
     CLASSES_PATH,
-    MODEL_PATH,
-    SEVERITY_THRESHOLDS,
     TREATMENT_LOOKUP,
     DiseaseDetector,
     severity_from_confidence,
@@ -219,3 +221,7 @@ class TestImagePreprocessing:
         assert processed.shape == (1, 224, 224, 3)
         assert np.all(processed >= 0.0)
         assert np.all(processed <= 1.0)
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__]))

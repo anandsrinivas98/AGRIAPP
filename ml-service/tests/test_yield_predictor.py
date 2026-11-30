@@ -13,8 +13,12 @@ Validates:
 
 import asyncio
 import math
+import sys
 import tempfile
 from pathlib import Path
+
+# Ensure ml-service root directory is on sys.path for direct execution
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from unittest.mock import MagicMock, patch
 
 import joblib
@@ -255,3 +259,7 @@ class TestYieldPredictionProperties:
 
         if crop == "custom_crop":
             assert factors.get("crop_not_in_training_data") is True
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__]))

@@ -155,6 +155,8 @@ models/*
 !models/.gitkeep
 ml-service/models/*
 !ml-service/models/.gitkeep
+!ml-service/models/*.py
+!ml-service/models/*.json
 
 # ------------------------------------------------------------------------------
 # 9. Operating System Artifacts

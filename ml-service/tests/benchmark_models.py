@@ -3,13 +3,14 @@ AgriSense ML Service Benchmark & Accuracy Evaluation Suite
 Follows the mle-workflow skill guidelines for offline model quality, latency, and boundary safety testing.
 """
 
+import sys
 import time
 import asyncio
-import numpy as np
-import pytest
 from pathlib import Path
-from PIL import Image
-import io
+import numpy as np
+
+# Ensure ml-service root directory is on sys.path for direct execution
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from models.crop_recommender import CropRecommender
 from models.yield_predictor import YieldPredictor

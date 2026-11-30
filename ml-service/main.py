@@ -4,12 +4,11 @@ FastAPI-based machine learning inference service for crop recommendations,
 yield predictions, and disease detection.
 """
 
-from fastapi import FastAPI, HTTPException, UploadFile, File, Depends, Header
+from fastapi import FastAPI, HTTPException, UploadFile, File, Depends, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import PlainTextResponse, Response
 import uvicorn
-import logging
-from typing import List, Dict, Any, Optional
+from typing import Optional
 import numpy as np
 from datetime import datetime
 import os
@@ -19,8 +18,7 @@ from models.yield_predictor import YieldPredictor
 from models.disease_detector import DiseaseDetector
 from schemas.requests import (
     CropRecommendationRequest,
-    YieldPredictionRequest,
-    DiseaseDetectionRequest
+    YieldPredictionRequest
 )
 from schemas.responses import (
     CropRecommendationResponse,
@@ -65,6 +63,46 @@ yield_predictor = YieldPredictor()
 disease_detector = DiseaseDetector()
 image_processor = ImageProcessor()
 
+# Malicious scanner reconnaissance patterns
+SCANNER_PATTERNS = (
+    "/.env", "/.git", "/actuator", "/debug/", "/phpinfo", "/composer.json",
+    "/package.json", "/docker-compose", "/terraform", "/storage/logs",
+    "/.ds_store", "/.npmrc", "/backup.", "/appsettings.json", "/runtime-config",
+    "/config.js", "/env.js", "/laravel", "/api_data.json"
+)
+
+@app.middleware("http")
+async def security_scan_filter(request: Request, call_next):
+    # Fast reject known reconnaissance paths
+    raw_path = request.url.path.lower()
+    if any(pattern in raw_path for pattern in SCANNER_PATTERNS) or raw_path.endswith((".php", ".bak", ".old", ".save", ".tfstate", ".zip")):
+        return Response(status_code=404, content="Not Found")
+    
+    # Fast reject query string parameter spam / buffer overflow probes
+    if len(request.url.query) > 1024:
+        return Response(status_code=400, content="Bad Request")
+        
+    return await call_next(request)
+
+async def verify_api_key(
+    x_api_key: Optional[str] = Header(None, alias="X-API-Key"),
+    authorization: Optional[str] = Header(None)
+):
+    """Optional API key verification if ML_API_KEY environment variable is configured"""
+    expected_key = os.getenv("ML_API_KEY")
+    if not expected_key:
+        return
+    
+    token = x_api_key
+    if not token and authorization:
+        parts = authorization.split()
+        if len(parts) == 2 and parts[0].lower() == "bearer":
+            token = parts[1]
+    
+    if token != expected_key:
+        raise HTTPException(status_code=401, detail="Unauthorized: Invalid or missing API key")
+
+
 @app.on_event("startup")
 async def startup_event():
     """Initialize ML models on startup"""
@@ -76,6 +114,16 @@ async def startup_event():
     await disease_detector.load_model()
     
     logger.info("ML Service started successfully!")
+
+@app.get("/robots.txt", response_class=PlainTextResponse, include_in_schema=False)
+async def robots_txt():
+    """Instruct web crawlers and indexers not to crawl this API service"""
+    return "User-agent: *\nDisallow: /\n"
+
+@app.get("/sitemap.xml", response_class=PlainTextResponse, include_in_schema=False)
+async def sitemap_xml():
+    """Empty sitemap to satisfy web crawlers"""
+    return "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"></urlset>\n"
 
 @app.get("/")
 async def root():
@@ -100,7 +148,7 @@ async def health_check():
         "timestamp": datetime.now().isoformat()
     }
 
-@app.post("/recommend/crop", response_model=CropRecommendationResponse)
+@app.post("/recommend/crop", response_model=CropRecommendationResponse, dependencies=[Depends(verify_api_key)])
 async def recommend_crops(request: CropRecommendationRequest):
     """
     Get crop recommendations based on soil and environmental conditions
@@ -131,7 +179,8 @@ async def recommend_crops(request: CropRecommendationRequest):
             season='monsoon',  # Default season
             market_demand='high',
             area=1.0,
-            irrigation_method='drip'
+            irrigation_method='drip',
+            location=request.location
         )
         
         logger.info(f"Generated {len(recommendations)} crop recommendations")
@@ -176,7 +225,7 @@ async def recommend_crops(request: CropRecommendationRequest):
         logger.error(f"Error in crop recommendation: {str(e)}")
         raise HTTPException(status_code=500, detail="Crop recommendation processing failed. Please check inputs.")
 
-@app.post("/predict/yield", response_model=YieldPredictionResponse)
+@app.post("/predict/yield", response_model=YieldPredictionResponse, dependencies=[Depends(verify_api_key)])
 async def predict_yield(request: YieldPredictionRequest):
     """
     Predict crop yield based on historical and environmental data
@@ -230,7 +279,7 @@ async def predict_yield(request: YieldPredictionRequest):
         logger.error(f"Error in yield prediction: {str(e)}")
         raise HTTPException(status_code=500, detail="Yield prediction processing failed. Please check inputs.")
 
-@app.post("/detect/disease", response_model=DiseaseDetectionResponse)
+@app.post("/detect/disease", response_model=DiseaseDetectionResponse, dependencies=[Depends(verify_api_key)])
 async def detect_disease(
     file: UploadFile = File(...),
     crop_type: Optional[str] = None

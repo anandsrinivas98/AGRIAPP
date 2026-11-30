@@ -2,20 +2,29 @@
 Unit tests for FastAPI endpoints in main.py.
 
 Validates:
-  - Requirement 3.1, Property 12: Yield inference response satisfies the YieldPredictionResponse schema.
-  - Requirement 3.2, Property 13: Disease inference response satisfies the DiseaseDetectionResponse schema.
+  - Requirement 3.1, Property 12: Yield inference response satisfies the
+    YieldPredictionResponse schema.
+  - Requirement 3.2, Property 13: Disease inference response satisfies the
+    DiseaseDetectionResponse schema.
   - Requirement 3.4: Health endpoint returns true/false model load statuses.
 """
 
 import io
-from unittest.mock import AsyncMock, MagicMock, patch
+import sys
+from pathlib import Path
+from unittest.mock import AsyncMock, patch
 
-import pytest
-from fastapi.testclient import TestClient
-from PIL import Image
+# Ensure ml-service root directory is on sys.path for direct execution
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from main import app
-from schemas.responses import DiseaseDetectionResponse, YieldPredictionResponse
+from fastapi.testclient import TestClient  # noqa: E402
+from PIL import Image  # noqa: E402
+
+from main import app  # noqa: E402
+from schemas.responses import (  # noqa: E402
+    DiseaseDetectionResponse,
+    YieldPredictionResponse,
+)
 
 client = TestClient(app)
 
@@ -27,7 +36,7 @@ class TestHealthEndpoints:
     """Requirement 3.4 — health endpoint reflects model loading state."""
 
     def test_health_both_loaded(self):
-        """When all models are loaded, /health returns true for all model flags."""
+        """When all models are loaded, /health returns true for all flags."""
         with patch("main.crop_recommender.is_loaded", True), \
              patch("main.yield_predictor.is_loaded", True), \
              patch("main.disease_detector.is_loaded", True):
@@ -41,7 +50,7 @@ class TestHealthEndpoints:
             assert data["models"]["disease_detector"] is True
 
     def test_health_partial_load(self):
-        """When one model is not loaded, /health returns false for that model."""
+        """When one model is not loaded, /health returns false for that."""
         with patch("main.crop_recommender.is_loaded", True), \
              patch("main.yield_predictor.is_loaded", False), \
              patch("main.disease_detector.is_loaded", True):
@@ -69,7 +78,8 @@ class TestYieldEndpoint:
             "factors": {"rainfall": 0.4, "temp": 0.3, "pesticides": 0.3},
         }
 
-        with patch("main.yield_predictor.predict", new_callable=AsyncMock) as mock_predict:
+        with patch("main.yield_predictor.predict",
+                   new_callable=AsyncMock) as mock_predict:
             mock_predict.return_value = mock_pred
 
             payload = {
@@ -94,10 +104,11 @@ class TestYieldEndpoint:
 
 
 # ---------------------------------------------------------------------------
-# Test 4 — Disease Endpoint Schema Compliance & File Validation (Req 2.9, 3.2, Property 13)
+# Test 4 — Disease Endpoint Schema Compliance & File Validation
+# (Req 2.9, 3.2, Property 13)
 # ---------------------------------------------------------------------------
 class TestDiseaseEndpoint:
-    """Requirement 2.9, 3.2, Property 13 — disease detection endpoint and schema."""
+    """Requirement 2.9, 3.2, Property 13 — disease detection endpoint."""
 
     def test_invalid_image_passes_through(self):
         """Non-image files should be rejected with HTTP 400."""
@@ -110,7 +121,7 @@ class TestDiseaseEndpoint:
         assert "image" in response.json()["detail"].lower()
 
     def test_detect_disease_success(self):
-        """Valid image produces response satisfying DiseaseDetectionResponse schema."""
+        """Valid image produces response satisfying schema."""
         mock_detection = {
             "detected_disease": "Tomato___Early_blight",
             "confidence": 0.94,
@@ -144,7 +155,8 @@ class TestDiseaseEndpoint:
         img.save(buf, format="JPEG")
         image_bytes = buf.getvalue()
 
-        with patch("main.disease_detector.predict", new_callable=AsyncMock) as mock_predict:
+        with patch("main.disease_detector.predict",
+                   new_callable=AsyncMock) as mock_predict:
             mock_predict.return_value = mock_detection
 
             response = client.post(
@@ -161,4 +173,46 @@ class TestDiseaseEndpoint:
             assert schema_obj.confidence == 0.94
             assert schema_obj.severity == "High"
             assert len(schema_obj.all_predictions) == 2
-            assert schema_obj.recommendations["treatment"] == "Apply chlorothalonil or azoxystrobin."
+            expected_treatment = "Apply chlorothalonil or azoxystrobin."
+            assert (
+                schema_obj.recommendations["treatment"] == expected_treatment
+            )
+
+
+# ---------------------------------------------------------------------------
+# Test 5 — Security Scan Filter & Crawler Endpoints
+# ---------------------------------------------------------------------------
+class TestSecurityAndCrawlerEndpoints:
+    """Validate crawler handling and bot scan blocking."""
+
+    def test_robots_txt(self):
+        response = client.get("/robots.txt")
+        assert response.status_code == 200
+        assert "Disallow: /" in response.text
+
+    def test_sitemap_xml(self):
+        response = client.get("/sitemap.xml")
+        assert response.status_code == 200
+        assert "urlset" in response.text
+
+    def test_scanner_probe_blocked(self):
+        probes = [
+            "/.env",
+            "/.git/config",
+            "/phpinfo.php",
+            "/actuator/env",
+            "/backup.zip",
+        ]
+        for path in probes:
+            response = client.get(path)
+            assert response.status_code == 404
+
+    def test_query_spam_rejected(self):
+        spam_query = "?" + ("&" * 1050)
+        response = client.get("/" + spam_query)
+        assert response.status_code == 400
+
+
+if __name__ == "__main__":
+    import pytest
+    sys.exit(pytest.main([__file__]))

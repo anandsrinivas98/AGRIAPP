@@ -5,13 +5,16 @@ Validates:
   - Requirement 5.3, Property 14: Training determinism — same seed, same model, same predictions.
 """
 
+import sys
 import tempfile
 from pathlib import Path
+
+# Ensure ml-service root directory is on sys.path for direct execution
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import joblib
 import numpy as np
 import pandas as pd
-import pytest
 from hypothesis import given, settings
 import hypothesis.strategies as st
 
@@ -89,3 +92,8 @@ class TestTrainingDeterminism:
             upper1 = artefact1["gbr_upper"].predict(test_X)
             upper2 = artefact2["gbr_upper"].predict(test_X)
             np.testing.assert_allclose(upper1, upper2, rtol=1e-5, atol=1e-5)
+
+
+if __name__ == "__main__":
+    import pytest
+    sys.exit(pytest.main([__file__]))
