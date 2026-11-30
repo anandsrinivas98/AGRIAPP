@@ -8,7 +8,7 @@
  */
 export function formatIndianNumber(num: number): string {
   if (num < 1000) {
-    return num.toFixed(2);
+    return Math.floor(num).toString();
   }
 
   const numStr = Math.floor(num).toString();
