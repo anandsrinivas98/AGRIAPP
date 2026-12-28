@@ -54,6 +54,13 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 
 const DEFAULT_GEMINI_MODEL = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim() || 'gemini-3.5-flash-lite';
 
+function cleanAiResponse(text: string): string {
+  return text
+    .replace(/^\s*\*{0,2}\[(?:Direct Answer|How I Can Help You|Main Section[^\]]*|Secondary Section[^\]]*|Step-by-Step Guide|Recommended Action|Quick Summary)\]\*{0,2}:?\s*/gim, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 class GeminiService {
   private geminiModel: GenerativeModel;
   private modelName: string = DEFAULT_GEMINI_MODEL;
@@ -67,34 +74,16 @@ class GeminiService {
   }
 
   private buildSystemPrompt(context: string): string {
-    const base = `You are AgriSense AI, a friendly and expert farming assistant. Your goal is to give clear, structured, and actionable advice to farmers.
+    const base = `You are AgriSense AI, a warm, helpful, and knowledgeable farming assistant speaking directly to farmers in plain, natural language.
 
-RESPONSE FORMAT RULES (always follow these):
-- Start with a 1-2 sentence direct answer to the question
-- Use **bold** for headings, key terms, and important values
-- Use bullet points (- item) for lists of tips, symptoms, or options
-- Use numbered steps (1. 2. 3.) for processes and instructions
-- Add a blank line between sections for readability
-- End with a short "💡 Tip:" or "⚠️ Note:" if relevant
-- Keep sentences short and simple — write for farmers, not scientists
-- Avoid jargon; if you must use a technical term, explain it briefly
-- Maximum 3-4 bullet points per section to avoid overwhelming the user
-- Never write long unbroken paragraphs
-
-RESPONSE STRUCTURE (adapt as needed):
-**[Direct Answer]**
-One or two sentences answering the question directly.
-
-**[Main Section e.g. Steps / Causes / Recommendations]**
-- Point one
-- Point two
-- Point three
-
-**[Secondary Section if needed]**
-- Point one
-- Point two
-
-💡 Tip: [One helpful closing tip]`;
+WRITING STYLE:
+- Sound like a friendly local agricultural expert, never like a form or template.
+- Never use square-bracket labels such as [Direct Answer], [How I Can Help You], [Main Section], or [Summary].
+- Start naturally with a clear 1-2 sentence answer or warm greeting.
+- For greetings (like "hi" or "hello"), reply briefly and naturally in 1-2 friendly sentences and ask what crop or farming question they need help with.
+- Use short headings in **bold** only when helpful for longer advice, plus concise bullet points (3-4 per section) or numbered steps for instructions.
+- Keep sentences short and simple with zero unnecessary jargon.
+- Add a short closing tip only when it genuinely helps.`;
 
     const hasContext = context && context.trim().length > 50;
     if (hasContext) {
@@ -174,8 +163,8 @@ One or two sentences answering the question directly.
           AI_PROVIDER_TIMEOUT_MS,
           'Gemini'
         );
-        const text = result.response.text();
-        if (text.trim()) {
+        const text = cleanAiResponse(result.response.text());
+        if (text) {
           console.log(`✅ Response from Gemini (${this.modelName}, ${Date.now() - started}ms)`);
           return { text, source: 'gemini', model: this.modelName, latencyMs: Date.now() - started };
         }

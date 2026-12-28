@@ -18,7 +18,7 @@ import {
   PlusIcon
 } from '@heroicons/react/24/outline';
 import PageHeader from '@/components/shared/PageHeader';
-import ChatHistoryModal from '@/components/chatbot/ChatHistoryModal';
+import ChatHistoryModal, { stripMachineLabels, type HistoryMessage } from '@/components/chatbot/ChatHistoryModal';
 import ReactMarkdown from 'react-markdown';
 import toast from 'react-hot-toast';
 
@@ -587,10 +587,23 @@ export default function ChatbotPage() {
             isOpen={isHistoryOpen}
             onClose={() => setIsHistoryOpen(false)}
             currentSessionId={sessionId}
-            onLoadSession={(newSessionId) => {
+            onLoadSession={(newSessionId, loadedHistory: HistoryMessage[]) => {
               setSessionId(newSessionId);
               localStorage.setItem('chatSessionId', newSessionId);
-              toast.success('Session loaded! Continue your conversation.');
+              if (loadedHistory && loadedHistory.length > 0) {
+                const restored: Message[] = loadedHistory.map((item, idx) => {
+                  const parsed = item.timestamp ? new Date(item.timestamp) : new Date();
+                  return {
+                    id: `hist_${newSessionId}_${idx}`,
+                    role: item.role === 'user' ? 'user' : 'assistant',
+                    content: item.role === 'assistant' ? stripMachineLabels(item.message) : item.message,
+                    timestamp: Number.isNaN(parsed.getTime()) ? new Date() : parsed,
+                  };
+                });
+                setMessages(restored);
+                setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 80);
+              }
+              toast.success('Conversation loaded! You can continue chatting.');
             }}
           />
 
@@ -654,16 +667,6 @@ export default function ChatbotPage() {
                               : 'bg-white border-2 border-gray-200 text-gray-800'
                           }`}
                         >
-                          {/* Copy button */}
-                          {message.role === 'assistant' && !message.isStreaming && (
-                            <button
-                              onClick={() => copyMessage(message.content)}
-                              className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity p-2 bg-gray-100 hover:bg-gray-200 rounded-lg"
-                              title="Copy message"
-                            >
-                              <DocumentIcon className="w-4 h-4 text-gray-600" />
-                            </button>
-                          )}
                           {/* Image Preview */}
                           {message.image && (
                             <div className="mb-3">
@@ -694,7 +697,7 @@ export default function ChatbotPage() {
                           ) : (
                             <div className="prose prose-sm max-w-none prose-headings:text-gray-800 prose-headings:font-semibold prose-p:text-gray-700 prose-p:leading-relaxed prose-strong:text-gray-900 prose-ul:text-gray-700 prose-ol:text-gray-700 prose-li:my-0.5 prose-code:bg-gray-100 prose-code:px-1 prose-code:rounded prose-code:text-green-700 prose-code:text-sm prose-blockquote:border-green-400 prose-blockquote:text-gray-600">
                               <ReactMarkdown>
-                                {message.content}
+                                {stripMachineLabels(message.content)}
                               </ReactMarkdown>
                               {message.isStreaming && (
                                 <span className="inline-block w-2 h-4 bg-gray-600 ml-1 animate-pulse" />
@@ -702,14 +705,26 @@ export default function ChatbotPage() {
                             </div>
                           )}
 
-                          {/* Timestamp */}
-                          {isMounted && (
-                            <p className={`text-xs mt-2 ${
-                              message.role === 'user' ? 'text-green-100' : 'text-gray-500'
-                            }`}>
-                              {message.timestamp.toLocaleTimeString()}
-                            </p>
-                          )}
+                          {/* Timestamp & Copy (inline so it never overlaps text) */}
+                          <div className="flex items-center justify-between gap-3 mt-2">
+                            {isMounted ? (
+                              <p className={`text-xs ${
+                                message.role === 'user' ? 'text-green-100' : 'text-gray-500'
+                              }`}>
+                                {message.timestamp.toLocaleTimeString()}
+                              </p>
+                            ) : <span />}
+                            {message.role === 'assistant' && !message.isStreaming ? (
+                              <button
+                                onClick={() => copyMessage(stripMachineLabels(message.content))}
+                                className="inline-flex items-center gap-1 px-2 py-1 text-xs text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded-md transition-colors"
+                                title="Copy message"
+                              >
+                                <DocumentIcon className="w-3.5 h-3.5" />
+                                <span>Copy</span>
+                              </button>
+                            ) : null}
+                          </div>
                         </div>
                       </div>
                     </motion.div>
