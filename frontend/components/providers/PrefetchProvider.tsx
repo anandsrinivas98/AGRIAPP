@@ -17,7 +17,7 @@ export default function PrefetchProvider({ children }: { children: React.ReactNo
       '/marketplace',
       '/weather',
       '/features/crop-recommendation',
-      '/features/soil-analysis',
+      '/features/crop-recommendation',
       '/features/yield-prediction',
       '/features/chatbot',
       '/profile'

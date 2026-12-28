@@ -31,7 +31,7 @@ const dashboardNavLinks: DashboardNavLink[] = [
   { name: 'Marketplace', href: '/marketplace', icon: ShoppingBagIcon },
   { name: 'Weather', href: '/weather', icon: CloudIcon },
   { name: 'Crop Recommendation', href: '/features/crop-recommendation', icon: SparklesIcon },
-  { name: 'Soil Analysis', href: '/features/soil-analysis', icon: BeakerIcon },
+  { name: 'Crop Advice', href: '/features/crop-recommendation', icon: BeakerIcon },
   { name: 'Yield Prediction', href: '/features/yield-prediction', icon: ChartBarIcon },
   { name: 'Chatbot', href: '/features/chatbot', icon: ChatBubbleLeftRightIcon }
 ];

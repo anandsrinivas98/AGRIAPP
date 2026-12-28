@@ -1,86 +1,40 @@
 'use client';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-
 import { motion } from 'framer-motion';
-import { 
-  ArrowUpIcon,
-  ArrowDownIcon,
-  FunnelIcon,
+import {
   MagnifyingGlassIcon,
-  ArrowPathIcon
+  ArrowPathIcon,
+  BuildingStorefrontIcon,
 } from '@heroicons/react/24/outline';
 import { marketDataService } from '@/lib/services/marketDataService';
 import { formatINR } from '@/lib/utils/currencyFormatter';
 import { CommodityPrice } from '@/lib/types/marketData';
 
-
-
 const LivePrices = React.memo(function LivePrices() {
   const [prices, setPrices] = useState<CommodityPrice[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('all');
-  const [sortConfig, setSortConfig] = useState({ key: 'name', direction: 'asc' });
+  const [selectedState, setSelectedState] = useState('all');
+  const [sortConfig, setSortConfig] = useState<{ key: 'name' | 'market' | 'currentPrice' | 'high24h'; direction: 'asc' | 'desc' }>({
+    key: 'name',
+    direction: 'asc',
+  });
   const [lastRefresh, setLastRefresh] = useState(new Date());
-
-  const categories = useMemo(() => ['all', 'grains', 'oilseeds', 'livestock', 'dairy', 'fruits'], []);
 
   const fetchPrices = useCallback(async () => {
     try {
       setLoading(true);
-      
-      // Fetch real data from Indian market APIs
-      const realPrices = await marketDataService.getCommodityPrices({
-        category: selectedCategory === 'all' ? undefined : selectedCategory,
-        limit: 50
-      });
-      
+      setError(null);
+      const realPrices = await marketDataService.getCommodityPrices({ limit: 50 });
       setPrices(realPrices);
       setLastRefresh(new Date());
-      setLoading(false);
-    } catch (error) {
-      console.error('Failed to fetch prices:', error);
+    } catch (err: any) {
+      setError(err?.message || 'Unable to load live mandi prices right now.');
+    } finally {
       setLoading(false);
     }
-  }, [selectedCategory]);
-
-  const filteredPrices = useMemo(() => {
-    let filtered = prices.filter(price => {
-      const matchesSearch = price.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                           price.symbol.toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesCategory = selectedCategory === 'all' || price.category === selectedCategory;
-      return matchesSearch && matchesCategory;
-    });
-
-    filtered.sort((a, b) => {
-      const aValue = a[sortConfig.key as keyof CommodityPrice];
-      const bValue = b[sortConfig.key as keyof CommodityPrice];
-      if (typeof aValue === 'number' && typeof bValue === 'number') {
-        return sortConfig.direction === 'asc' ? aValue - bValue : bValue - aValue;
-      }
-      const aStr = String(aValue).toLowerCase();
-      const bStr = String(bValue).toLowerCase();
-      if (sortConfig.direction === 'asc') {
-        return aStr < bStr ? -1 : aStr > bStr ? 1 : 0;
-      } else {
-        return aStr > bStr ? -1 : aStr < bStr ? 1 : 0;
-      }
-    });
-
-    return filtered;
-  }, [prices, searchTerm, selectedCategory, sortConfig]);
-
-  const handleSort = useCallback((key: string) => {
-    setSortConfig(prev => ({
-      key,
-      direction: prev.key === key && prev.direction === 'asc' ? 'desc' : 'asc'
-    }));
   }, []);
-
-  const getSortIcon = useCallback((key: string) => {
-    if (sortConfig.key !== key) return '';
-    return sortConfig.direction === 'asc' ? ' ↑' : ' ↓';
-  }, [sortConfig]);
 
   useEffect(() => {
     fetchPrices();
@@ -88,149 +42,221 @@ const LivePrices = React.memo(function LivePrices() {
     return () => clearInterval(interval);
   }, [fetchPrices]);
 
+  const states = useMemo(() => {
+    const unique = Array.from(new Set(prices.map((p) => p.state).filter(Boolean))).sort();
+    return ['all', ...unique];
+  }, [prices]);
+
+  const filteredPrices = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    const filtered = prices.filter((price) => {
+      const matchesSearch =
+        !q ||
+        price.name.toLowerCase().includes(q) ||
+        (price.market || '').toLowerCase().includes(q) ||
+        (price.state || '').toLowerCase().includes(q) ||
+        (price.category || '').toLowerCase().includes(q);
+      const matchesState = selectedState === 'all' || price.state === selectedState;
+      return matchesSearch && matchesState;
+    });
+
+    filtered.sort((a, b) => {
+      const aVal = a[sortConfig.key];
+      const bVal = b[sortConfig.key];
+      if (typeof aVal === 'number' && typeof bVal === 'number') {
+        return sortConfig.direction === 'asc' ? aVal - bVal : bVal - aVal;
+      }
+      const aStr = String(aVal || '').toLowerCase();
+      const bStr = String(bVal || '').toLowerCase();
+      return sortConfig.direction === 'asc' ? aStr.localeCompare(bStr) : bStr.localeCompare(aStr);
+    });
+    return filtered;
+  }, [prices, searchTerm, selectedState, sortConfig]);
+
+  const stats = useMemo(() => {
+    const activeMandis = new Set(prices.map((p) => p.market).filter(Boolean)).size;
+    const activeStates = new Set(prices.map((p) => p.state).filter(Boolean)).size;
+    const avgModal =
+      prices.length > 0
+        ? prices.reduce((sum, p) => sum + (Number(p.currentPrice) || 0), 0) / prices.length
+        : 0;
+    const isLive = prices.some((p) => p.source !== 'fallback');
+    return { activeMandis, activeStates, avgModal, isLive };
+  }, [prices]);
+
+  const handleSort = useCallback((key: 'name' | 'market' | 'currentPrice' | 'high24h') => {
+    setSortConfig((prev) => ({
+      key,
+      direction: prev.key === key && prev.direction === 'asc' ? 'desc' : 'asc',
+    }));
+  }, []);
+
+  const getSortIcon = (key: string) =>
+    sortConfig.key === key ? (sortConfig.direction === 'asc' ? ' ↑' : ' ↓') : '';
+
   if (loading) {
     return (
       <div className="p-8 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div>
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600" />
       </div>
     );
   }
 
   return (
     <div className="p-8 space-y-8">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center space-y-4 sm:space-y-0">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h2 className="text-3xl font-bold text-gray-900 mb-2">Live Commodity Prices</h2>
-          <p className="text-base text-gray-600">Last updated: {lastRefresh.toLocaleTimeString()}</p>
+          <div className="flex items-center gap-2 mb-1">
+            <h2 className="text-3xl font-bold text-gray-900">Live Mandi Prices</h2>
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                stats.isLive ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+              }`}
+            >
+              {stats.isLive ? 'Live • Agmarknet' : 'Fallback Data'}
+            </span>
+          </div>
+          <p className="text-sm text-gray-600">
+            Last refreshed: {lastRefresh.toLocaleTimeString()} • Prices in INR per quintal
+          </p>
         </div>
         <motion.button
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ scale: 0.95 }}
+          whileHover={{ scale: 1.03 }}
+          whileTap={{ scale: 0.97 }}
           onClick={fetchPrices}
           disabled={loading}
-          className="flex items-center space-x-2 px-6 py-3 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 shadow-lg hover:shadow-xl transition-all disabled:opacity-50"
+          className="flex items-center gap-2 px-5 py-2.5 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 shadow-sm transition-all disabled:opacity-50"
         >
-          <ArrowPathIcon className="w-5 h-5" />
+          <ArrowPathIcon className="w-4 h-4" />
           <span>Refresh Prices</span>
         </motion.button>
       </div>
 
-      <div className="flex flex-col sm:flex-row space-y-4 sm:space-y-0 sm:space-x-4">
+      {error ? (
+        <div className="p-4 rounded-xl border border-yellow-200 bg-yellow-50 text-sm text-yellow-900">
+          {error}
+        </div>
+      ) : null}
+
+      <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
-          <MagnifyingGlassIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+          <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
           <input
             type="text"
-            placeholder="Search commodities..."
+            aria-label="Search commodity, mandi, or state"
+            placeholder="Search commodity, mandi, or state..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 outline-none"
+            className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 outline-none"
           />
         </div>
-        <div className="relative">
-          <select
-            value={selectedCategory}
-            onChange={(e) => setSelectedCategory(e.target.value)}
-            className="appearance-none bg-white border border-gray-300 rounded-lg px-4 py-2 pr-8 focus:ring-2 focus:ring-green-500 focus:border-green-500 outline-none"
-          >
-            {categories.map(category => (
-              <option key={category} value={category}>
-                {category.charAt(0).toUpperCase() + category.slice(1)}
-              </option>
-            ))}
-          </select>
-          <FunnelIcon className="absolute right-2 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
-        </div>
+        <select
+          aria-label="Filter by state"
+          value={selectedState}
+          onChange={(e) => setSelectedState(e.target.value)}
+          className="bg-white border border-gray-300 rounded-xl px-4 py-2.5 text-sm text-gray-800 focus:ring-2 focus:ring-green-500 focus:border-green-500 outline-none"
+        >
+          {states.map((st) => (
+            <option key={st} value={st}>
+              {st === 'all' ? 'All States' : st}
+            </option>
+          ))}
+        </select>
       </div>
 
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="bg-white rounded-2xl border border-gray-200 shadow-lg overflow-hidden"
-      >
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead className="bg-gradient-to-r from-gray-50 to-gray-100">
+      <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+        <div className="overflow-x-auto max-h-[28rem] overflow-y-auto">
+          <table className="w-full min-w-[680px] border-collapse">
+            <thead className="bg-gray-50 sticky top-0 z-10 border-b border-gray-200">
               <tr>
-                <th onClick={() => handleSort('name')} className="px-6 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider cursor-pointer hover:bg-gray-200 transition-colors">
-                  Commodity {getSortIcon('name')}
+                <th
+                  onClick={() => handleSort('name')}
+                  className="px-5 py-3.5 text-left text-xs font-bold text-gray-600 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
+                >
+                  Commodity{getSortIcon('name')}
                 </th>
-                <th onClick={() => handleSort('currentPrice')} className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100">
-                  Current Price {getSortIcon('currentPrice')}
+                <th
+                  onClick={() => handleSort('market')}
+                  className="px-5 py-3.5 text-left text-xs font-bold text-gray-600 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
+                >
+                  Market / State{getSortIcon('market')}
                 </th>
-                <th onClick={() => handleSort('changePercent')} className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100">
-                  Change % {getSortIcon('changePercent')}
+                <th
+                  onClick={() => handleSort('currentPrice')}
+                  className="px-5 py-3.5 text-right text-xs font-bold text-gray-600 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
+                >
+                  Modal Price{getSortIcon('currentPrice')}
                 </th>
-                <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  24h High/Low
+                <th
+                  onClick={() => handleSort('high24h')}
+                  className="px-5 py-3.5 text-right text-xs font-bold text-gray-600 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
+                >
+                  Min – Max Range{getSortIcon('high24h')}
                 </th>
-                <th onClick={() => handleSort('volume')} className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100">
-                  Volume {getSortIcon('volume')}
+                <th className="px-5 py-3.5 text-left text-xs font-bold text-gray-600 uppercase tracking-wider">
+                  Arrival
                 </th>
               </tr>
             </thead>
+            <tbody className="divide-y divide-gray-100">
+              {filteredPrices.map((price, index) => (
+                <tr key={price.id || index} className="hover:bg-green-50/40 transition-colors">
+                  <td className="px-5 py-3.5">
+                    <div className="text-sm font-semibold text-gray-900">{price.name}</div>
+                    {price.category && price.category !== 'Mandi' ? (
+                      <div className="text-xs text-gray-500">{price.category}</div>
+                    ) : null}
+                  </td>
+                  <td className="px-5 py-3.5">
+                    <div className="flex items-center gap-1.5 text-sm text-gray-900">
+                      <BuildingStorefrontIcon className="w-4 h-4 text-gray-400 shrink-0" />
+                      <span>{price.market || '—'}</span>
+                    </div>
+                    {price.state ? <div className="text-xs text-gray-500 pl-5">{price.state}</div> : null}
+                  </td>
+                  <td className="px-5 py-3.5 text-right text-sm font-bold text-gray-900 whitespace-nowrap">
+                    {formatINR(Number(price.currentPrice) || 0)}
+                  </td>
+                  <td className="px-5 py-3.5 text-right text-sm text-gray-700 whitespace-nowrap">
+                    {price.low24h || price.high24h
+                      ? `${formatINR(Number(price.low24h) || 0)} – ${formatINR(Number(price.high24h) || 0)}`
+                      : '—'}
+                  </td>
+                  <td className="px-5 py-3.5 text-xs text-gray-600 whitespace-nowrap">
+                    {price.volume || '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
           </table>
-          
-          {/* Table Body */}
-          <div className="bg-white max-h-96 overflow-y-auto">
-            {filteredPrices.map((price, index) => (
-              <div key={price.id || index} className="flex items-center border-b border-gray-200 hover:bg-gray-50 transition-colors">
-                <div className="flex-1 px-6 py-4">
-                  <div className="text-sm font-medium text-gray-900">{price.name}</div>
-                  <div className="text-sm text-gray-500">{price.symbol}</div>
-                </div>
-                <div className="flex-1 px-6 py-4">
-                  <div className="text-sm font-semibold text-gray-900">{formatINR(Number(price.currentPrice) || 0)}</div>
-                </div>
-                <div className="flex-1 px-6 py-4">
-                  <div className={`flex items-center space-x-1 ${price.changePercent >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                    {price.changePercent >= 0 ? <ArrowUpIcon className="w-4 h-4" /> : <ArrowDownIcon className="w-4 h-4" />}
-                    <span className="text-sm font-semibold">{Math.abs(price.changePercent).toFixed(2)}%</span>
-                  </div>
-                  <div className={`text-xs ${price.change >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                    {price.change >= 0 ? '+' : ''}{formatINR(Math.abs(Number(price.change) || 0))}
-                  </div>
-                </div>
-                <div className="flex-1 px-6 py-4">
-                  <div className="text-sm text-gray-900">{formatINR(Number(price.volume) || 0)}</div>
-                </div>
-                <div className="flex-1 px-6 py-4">
-                  <div className="text-sm text-gray-900">{price.market}</div>
-                </div>
-                <div className="flex-1 px-6 py-4">
-                  <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
-                    price.changePercent > 0 ? 'bg-green-100 text-green-800' :
-                    price.changePercent < 0 ? 'bg-red-100 text-red-800' :
-                    'bg-gray-100 text-gray-800'
-                  }`}>
-                    {price.changePercent > 0 ? 'bullish' : price.changePercent < 0 ? 'bearish' : 'neutral'}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
         </div>
-        {filteredPrices.length === 0 && (
-          <div className="text-center py-12">
-            <div className="text-gray-500">No commodities found matching your criteria</div>
+        {filteredPrices.length === 0 ? (
+          <div className="text-center py-12 text-sm text-gray-500">
+            No commodities found matching your filter.
           </div>
-        )}
-      </motion.div>
+        ) : null}
+      </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="bg-gradient-to-br from-green-50 to-white p-6 rounded-2xl border-2 border-green-200 shadow-lg">
-          <div className="text-sm font-semibold text-gray-600 mb-2">Total Volume</div>
-          <div className="text-3xl font-bold text-gray-900 mb-1">8.6M tons</div>
-          <div className="text-sm font-medium text-green-600">+12.3% from yesterday</div>
+      {/* Real stats computed from the loaded mandi records */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div className="bg-gradient-to-br from-green-50 to-white p-5 rounded-2xl border border-green-200">
+          <div className="text-xs font-semibold uppercase tracking-wide text-gray-600 mb-1">Records Loaded</div>
+          <div className="text-2xl font-bold text-gray-900">{prices.length}</div>
+          <div className="text-xs text-green-700 mt-0.5">
+            {stats.isLive ? 'Source: Agmarknet (data.gov.in)' : 'Offline fallback sample'}
+          </div>
         </div>
-        <div className="bg-gradient-to-br from-blue-50 to-white p-6 rounded-2xl border-2 border-blue-200 shadow-lg">
-          <div className="text-sm font-semibold text-gray-600 mb-2">Active Markets</div>
-          <div className="text-3xl font-bold text-gray-900 mb-1">24</div>
-          <div className="text-sm font-medium text-blue-600">Across 12 countries</div>
+        <div className="bg-gradient-to-br from-blue-50 to-white p-5 rounded-2xl border border-blue-200">
+          <div className="text-xs font-semibold uppercase tracking-wide text-gray-600 mb-1">Active Mandis</div>
+          <div className="text-2xl font-bold text-gray-900">{stats.activeMandis}</div>
+          <div className="text-xs text-blue-700 mt-0.5">
+            Across {stats.activeStates} state{stats.activeStates === 1 ? '' : 's'}
+          </div>
         </div>
-        <div className="bg-gradient-to-br from-purple-50 to-white p-6 rounded-2xl border-2 border-purple-200 shadow-lg">
-          <div className="text-sm font-semibold text-gray-600 mb-2">Avg. Price Change</div>
-          <div className="text-3xl font-bold text-green-600 mb-1">+1.8%</div>
-          <div className="text-sm font-medium text-gray-600">Last 24 hours</div>
+        <div className="bg-gradient-to-br from-emerald-50 to-white p-5 rounded-2xl border border-emerald-200">
+          <div className="text-xs font-semibold uppercase tracking-wide text-gray-600 mb-1">Avg. Modal Price</div>
+          <div className="text-2xl font-bold text-gray-900">{formatINR(stats.avgModal)}</div>
+          <div className="text-xs text-gray-600 mt-0.5">Per quintal across loaded rows</div>
         </div>
       </div>
     </div>

@@ -132,7 +132,12 @@ const MarketOverview = React.memo(function MarketOverview() {
         transition={{ delay: 0.4 }}
         className="bg-gradient-to-br from-white to-gray-50 p-8 rounded-2xl border-2 border-gray-200 shadow-xl"
       >
-        <h3 className="text-2xl font-bold text-gray-900 mb-6">Price Trends</h3>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-6">
+          <h3 className="text-2xl font-bold text-gray-900">Price Trends</h3>
+          <span className="text-xs font-medium text-gray-500 bg-gray-100 px-3 py-1 rounded-full">
+            Illustrative curve • Agmarknet provides daily snapshot prices
+          </span>
+        </div>
         <div className="h-80">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={priceData}>
@@ -163,49 +168,40 @@ const MarketOverview = React.memo(function MarketOverview() {
         className="grid grid-cols-1 lg:grid-cols-2 gap-6"
       >
         <div className="bg-gradient-to-br from-white to-gray-50 p-8 rounded-2xl border-2 border-gray-200 shadow-xl">
-          <h3 className="text-2xl font-bold text-gray-900 mb-6">Market Sentiment</h3>
+          <h3 className="text-2xl font-bold text-gray-900 mb-6">Live Feed Summary</h3>
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <span className="text-gray-700">Overall Market</span>
-              <div className="flex items-center space-x-2 text-green-600">
-                <ArrowUpIcon className="w-5 h-5" />
-                <span className="font-semibold">Bullish</span>
-              </div>
+              <span className="text-gray-700">Data Source</span>
+              <span className="font-semibold text-green-700">Agmarknet (data.gov.in)</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-gray-700">Trading Volume</span>
-              <span className="font-semibold text-gray-900">+15.3%</span>
+              <span className="text-gray-700">Commodities Highlighted</span>
+              <span className="font-semibold text-gray-900">{marketMetrics.length}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-gray-700">Active Traders</span>
-              <span className="font-semibold text-gray-900">2,847</span>
+              <span className="text-gray-700">Price Unit</span>
+              <span className="font-semibold text-gray-900">INR / quintal</span>
             </div>
           </div>
         </div>
         <div className="bg-gradient-to-br from-white to-gray-50 p-8 rounded-2xl border-2 border-gray-200 shadow-xl">
-          <h3 className="text-2xl font-bold text-gray-900 mb-6">Top Movers</h3>
+          <h3 className="text-2xl font-bold text-gray-900 mb-6">Highest Modal Prices</h3>
           <div className="space-y-3">
-            <div className="flex items-center justify-between p-3 bg-green-50 rounded-lg">
-              <span className="font-medium text-gray-800">Soybeans</span>
-              <div className="flex items-center space-x-2 text-green-600">
-                <ArrowUpIcon className="w-4 h-4" />
-                <span className="font-semibold">+4.2%</span>
-              </div>
-            </div>
-            <div className="flex items-center justify-between p-3 bg-green-50 rounded-lg">
-              <span className="font-medium text-gray-800">Wheat</span>
-              <div className="flex items-center space-x-2 text-green-600">
-                <ArrowUpIcon className="w-4 h-4" />
-                <span className="font-semibold">+2.3%</span>
-              </div>
-            </div>
-            <div className="flex items-center justify-between p-3 bg-red-50 rounded-lg">
-              <span className="font-medium text-gray-800">Corn</span>
-              <div className="flex items-center space-x-2 text-red-600">
-                <ArrowDownIcon className="w-4 h-4" />
-                <span className="font-semibold">-1.8%</span>
-              </div>
-            </div>
+            {[...marketMetrics]
+              .sort((a, b) => (Number(b.price) || 0) - (Number(a.price) || 0))
+              .slice(0, 3)
+              .map((m) => (
+                <div key={m.name} className="flex items-center justify-between p-3 bg-green-50 rounded-lg gap-3">
+                  <div className="min-w-0">
+                    <span className="font-medium text-gray-800 block truncate">{m.name}</span>
+                    {m.volume ? <span className="text-xs text-gray-500">{m.volume}</span> : null}
+                  </div>
+                  <span className="font-semibold text-green-700 whitespace-nowrap">{formatINR(Number(m.price) || 0)}</span>
+                </div>
+              ))}
+            {marketMetrics.length === 0 ? (
+              <p className="text-sm text-gray-500">Live commodity highlights will appear here once loaded.</p>
+            ) : null}
           </div>
         </div>
       </motion.div>
