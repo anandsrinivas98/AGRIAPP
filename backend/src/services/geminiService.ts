@@ -52,15 +52,18 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
   });
 }
 
+const DEFAULT_GEMINI_MODEL = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim() || 'gemini-3.5-flash-lite';
+
 class GeminiService {
   private geminiModel: GenerativeModel;
+  private modelName: string = DEFAULT_GEMINI_MODEL;
 
   constructor() {
     this.geminiModel = genAI.getGenerativeModel({
-      model: 'gemini-2.5-flash',
+      model: this.modelName,
       generationConfig: { temperature: 0.7, maxOutputTokens: 1024 },
     });
-    console.log('✅ AI service initialized — Gemini → OpenRouter fallback chain ready');
+    console.log(`✅ AI service initialized — Gemini (${this.modelName}) → OpenRouter fallback chain ready`);
   }
 
   private buildSystemPrompt(context: string): string {
@@ -173,8 +176,8 @@ One or two sentences answering the question directly.
         );
         const text = result.response.text();
         if (text.trim()) {
-          console.log(`✅ Response from Gemini (${Date.now() - started}ms)`);
-          return { text, source: 'gemini', model: 'gemini-2.5-flash', latencyMs: Date.now() - started };
+          console.log(`✅ Response from Gemini (${this.modelName}, ${Date.now() - started}ms)`);
+          return { text, source: 'gemini', model: this.modelName, latencyMs: Date.now() - started };
         }
         throw new Error('Empty Gemini response');
       } catch (error: any) {
@@ -251,7 +254,7 @@ Provide a detailed structured analysis with these sections:
 
 Be specific, practical, and farmer-friendly.`;
 
-      const visionModel = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+      const visionModel = genAI.getGenerativeModel({ model: this.modelName });
       const result = await visionModel.generateContent([
         analysisPrompt,
         { inlineData: { data: base64Image, mimeType } },

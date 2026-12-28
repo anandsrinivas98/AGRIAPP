@@ -28,7 +28,7 @@ describe('GeminiService generateResponseWithMeta failover contract', () => {
     fetchSpy.mockRestore();
   });
 
-  it('returns source=gemini and model=gemini-2.5-flash when Gemini succeeds', async () => {
+  it('returns source=gemini and active configured Gemini model when Gemini succeeds', async () => {
     process.env.GEMINI_API_KEY = 'test-key';
     const chatStub = {
       sendMessage: jest.fn().mockResolvedValueOnce({
@@ -39,7 +39,7 @@ describe('GeminiService generateResponseWithMeta failover contract', () => {
 
     const res = await geminiService.generateResponseWithMeta('Urea schedule?', '');
     expect(res.source).toBe('gemini');
-    expect(res.model).toBe('gemini-2.5-flash');
+    expect(res.model).toBe(process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite');
     expect(res.text).toBe('Apply split urea doses.');
     expect(res.latencyMs).toBeGreaterThanOrEqual(0);
   });
