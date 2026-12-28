@@ -1,210 +1,213 @@
 'use client';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { 
-  LineChart, 
-  Line, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip, 
-  ResponsiveContainer
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  Legend,
 } from 'recharts';
-import { 
-  ArrowUpIcon,
-  ArrowDownIcon,
-  ChartBarIcon
-} from '@heroicons/react/24/outline';
 import { marketDataService } from '@/lib/services/marketDataService';
 import { formatINR } from '@/lib/utils/currencyFormatter';
-import { MarketOverview as MarketOverviewType } from '@/lib/types/marketData';
+import { CommodityPrice } from '@/lib/types/marketData';
 
 const MarketOverview = React.memo(function MarketOverview() {
-  const [timeframe, setTimeframe] = useState<'7d' | '30d'>('7d');
-  const [priceData, setPriceData] = useState<any[]>([]);
-  const [marketMetrics, setMarketMetrics] = useState<any[]>([]);
+  const [prices, setPrices] = useState<CommodityPrice[]>([]);
   const [loading, setLoading] = useState(true);
 
   const fetchMarketOverview = useCallback(async () => {
     setLoading(true);
     try {
-      // Fetch real market overview data from Indian APIs
-      const overview = await marketDataService.getMarketOverview(timeframe);
-      
-      setPriceData(overview.priceData);
-      setMarketMetrics(overview.metrics);
-      setLoading(false);
+      const live = await marketDataService.getCommodityPrices({ limit: 20 });
+      setPrices(live);
     } catch (error) {
       console.error('Failed to fetch market overview:', error);
+      setPrices([]);
+    } finally {
       setLoading(false);
     }
-  }, [timeframe]);
+  }, []);
 
   useEffect(() => {
     fetchMarketOverview();
   }, [fetchMarketOverview]);
 
-  const timeframes = useMemo(() => [
-    { id: '7d', label: '7 Days' },
-    { id: '30d', label: '30 Days' },
-  ], []);
+  const isLive = useMemo(() => prices.some((p) => p.source !== 'fallback'), [prices]);
+
+  const topCommodities = useMemo(
+    () =>
+      [...prices]
+        .sort((a, b) => (Number(b.currentPrice) || 0) - (Number(a.currentPrice) || 0))
+        .slice(0, 4),
+    [prices]
+  );
+
+  const chartData = useMemo(
+    () =>
+      [...prices]
+        .sort((a, b) => (Number(b.currentPrice) || 0) - (Number(a.currentPrice) || 0))
+        .slice(0, 8)
+        .map((p) => ({
+          name: p.name.length > 14 ? `${p.name.slice(0, 14)}…` : p.name,
+          fullName: p.name,
+          min: Number(p.low24h) || 0,
+          modal: Number(p.currentPrice) || 0,
+          max: Number(p.high24h) || 0,
+        })),
+    [prices]
+  );
+
+  const activeMandis = useMemo(
+    () => new Set(prices.map((p) => p.market).filter(Boolean)).size,
+    [prices]
+  );
+
+  const activeStates = useMemo(
+    () => new Set(prices.map((p) => p.state).filter(Boolean)).size,
+    [prices]
+  );
 
   if (loading) {
     return (
       <div className="p-8 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div>
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600" />
       </div>
     );
   }
 
   return (
     <div className="p-8 space-y-8">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center space-y-4 sm:space-y-0">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h2 className="text-3xl font-bold text-gray-900 mb-2">Market Overview</h2>
-          <p className="text-base text-gray-600">Real-time commodity prices and market trends</p>
+          <h2 className="text-3xl font-bold text-gray-900 mb-1">Market Overview</h2>
+          <p className="text-sm text-gray-600">
+            Daily mandi prices in INR per quintal {isLive ? 'from Agmarknet (data.gov.in)' : '(fallback sample)'}
+          </p>
         </div>
-        <div className="flex space-x-2 bg-gray-100 p-1 rounded-xl">
-          {timeframes.map((tf) => (
-            <button
-              key={tf.id}
-              onClick={() => setTimeframe(tf.id as '7d' | '30d')}
-              className={`px-6 py-2.5 rounded-lg font-semibold text-sm transition-all ${
-                timeframe === tf.id
-                  ? 'bg-green-600 text-white shadow-md'
-                  : 'bg-transparent text-gray-700 hover:bg-white'
-              }`}
-            >
-              {tf.label}
-            </button>
-          ))}
-        </div>
+        <span
+          className={`px-3 py-1.5 rounded-full text-xs font-semibold ${
+            isLive ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+          }`}
+        >
+          {isLive ? 'Live • Agmarknet' : 'Fallback Data'}
+        </span>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {marketMetrics.map((metric, index) => (
+      {/* Top 4 Highlight Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+        {topCommodities.map((item, index) => (
           <motion.div
-            key={metric.name}
-            initial={{ opacity: 0, y: 20 }}
+            key={item.id || index}
+            initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: index * 0.1 }}
-            className="bg-gradient-to-br from-white via-white to-gray-50 p-6 rounded-2xl border-2 border-gray-100 shadow-lg hover:shadow-2xl hover:border-green-200 transition-all duration-300 cursor-pointer"
+            transition={{ delay: index * 0.05 }}
+            className="bg-gradient-to-br from-white to-gray-50 p-5 rounded-2xl border border-gray-200 shadow-sm hover:shadow-md transition-all"
           >
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-xl font-bold text-gray-900">{metric.name}</h3>
-              <div className={`px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wide ${
-                metric.sentiment === 'bullish' ? 'bg-green-100 text-green-700' :
-                metric.sentiment === 'bearish' ? 'bg-red-100 text-red-700' :
-                'bg-gray-100 text-gray-700'
-              }`}>
-                {metric.sentiment}
-              </div>
+            <div className="flex items-start justify-between gap-2 mb-3">
+              <h3 className="text-base font-bold text-gray-900 line-clamp-2">{item.name}</h3>
             </div>
-            <div className="space-y-3">
-              <div className="flex items-baseline justify-between">
-                <span className="text-3xl font-bold text-gray-900">
-                  {formatINR(metric.price)}
-                </span>
-                <div className={`flex items-center space-x-1 px-2 py-1 rounded-lg ${
-                  metric.change >= 0 ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'
-                }`}>
-                  {metric.change >= 0 ? (
-                    <ArrowUpIcon className="w-4 h-4" />
-                  ) : (
-                    <ArrowDownIcon className="w-4 h-4" />
-                  )}
-                  <span className="font-bold text-sm">
-                    {Math.abs(metric.change).toFixed(1)}%
-                  </span>
-                </div>
-              </div>
-              <div className="text-sm font-medium text-gray-600 pt-2 border-t border-gray-100">
-                Volume: <span className="text-gray-900 font-semibold">{metric.volume}</span>
-              </div>
+            <div className="text-2xl font-bold text-gray-900 mb-1">
+              {formatINR(Number(item.currentPrice) || 0)}
+            </div>
+            <div className="text-xs text-gray-600">
+              {item.market}
+              {item.state ? `, ${item.state}` : ''}
+            </div>
+            <div className="text-xs text-gray-500 pt-2 mt-2 border-t border-gray-100 flex justify-between">
+              <span>Range</span>
+              <span className="font-medium text-gray-800">
+                {formatINR(Number(item.low24h) || 0)} – {formatINR(Number(item.high24h) || 0)}
+              </span>
             </div>
           </motion.div>
         ))}
       </div>
 
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.4 }}
-        className="bg-gradient-to-br from-white to-gray-50 p-8 rounded-2xl border-2 border-gray-200 shadow-xl"
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-6">
-          <h3 className="text-2xl font-bold text-gray-900">Price Trends</h3>
-          <span className="text-xs font-medium text-gray-500 bg-gray-100 px-3 py-1 rounded-full">
-            Illustrative curve • Agmarknet provides daily snapshot prices
+      {/* Live Bar Chart (replaces blank mock LineChart) */}
+      <div className="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
+          <h3 className="text-xl font-bold text-gray-900">Min / Modal / Max Mandi Prices (₹/quintal)</h3>
+          <span className="text-xs text-gray-500 bg-gray-100 px-3 py-1 rounded-full">
+            Top {chartData.length} commodities from live feed
           </span>
         </div>
-        <div className="h-80">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={priceData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-              <XAxis dataKey="date" stroke="#6b7280" fontSize={12} />
-              <YAxis stroke="#6b7280" fontSize={12} />
-              <Tooltip 
-                contentStyle={{
-                  backgroundColor: '#fff',
-                  border: '1px solid #e5e7eb',
-                  borderRadius: '12px',
-                  boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)'
-                }}
-              />
-              <Line type="monotone" dataKey="wheat" stroke="#10B981" strokeWidth={3} dot={{ fill: '#10B981', strokeWidth: 2, r: 4 }} name="Wheat" />
-              <Line type="monotone" dataKey="corn" stroke="#F59E0B" strokeWidth={3} dot={{ fill: '#F59E0B', strokeWidth: 2, r: 4 }} name="Corn" />
-              <Line type="monotone" dataKey="soybeans" stroke="#8B5CF6" strokeWidth={3} dot={{ fill: '#8B5CF6', strokeWidth: 2, r: 4 }} name="Soybeans" />
-              <Line type="monotone" dataKey="rice" stroke="#06B6D4" strokeWidth={3} dot={{ fill: '#06B6D4', strokeWidth: 2, r: 4 }} name="Rice" />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-      </motion.div>
+        {chartData.length > 0 ? (
+          <div className="h-80 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chartData} margin={{ top: 8, right: 16, left: 8, bottom: 24 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                <XAxis dataKey="name" stroke="#6b7280" fontSize={11} angle={-15} textAnchor="end" interval={0} height={50} />
+                <YAxis stroke="#6b7280" fontSize={12} tickFormatter={(v) => `₹${v}`} />
+                <Tooltip
+                  formatter={(value: any) => formatINR(Number(value) || 0)}
+                  labelFormatter={(_, payload) => payload?.[0]?.payload?.fullName || ''}
+                  contentStyle={{
+                    backgroundColor: '#fff',
+                    border: '1px solid #e5e7eb',
+                    borderRadius: '12px',
+                  }}
+                />
+                <Legend />
+                <Bar dataKey="min" fill="#93c5fd" name="Min Price (₹)" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="modal" fill="#16a34a" name="Modal Price (₹)" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="max" fill="#0d9488" name="Max Price (₹)" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        ) : (
+          <p className="text-sm text-gray-500 py-12 text-center">No live market records available yet.</p>
+        )}
+      </div>
 
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.6 }}
-        className="grid grid-cols-1 lg:grid-cols-2 gap-6"
-      >
-        <div className="bg-gradient-to-br from-white to-gray-50 p-8 rounded-2xl border-2 border-gray-200 shadow-xl">
-          <h3 className="text-2xl font-bold text-gray-900 mb-6">Live Feed Summary</h3>
-          <div className="space-y-4">
+      {/* Real Computed Summary Cards */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm">
+          <h3 className="text-xl font-bold text-gray-900 mb-4">Live Feed Summary</h3>
+          <div className="space-y-3 text-sm">
             <div className="flex items-center justify-between">
-              <span className="text-gray-700">Data Source</span>
-              <span className="font-semibold text-green-700">Agmarknet (data.gov.in)</span>
+              <span className="text-gray-600">Data Source</span>
+              <span className="font-semibold text-green-700">
+                {isLive ? 'Agmarknet (data.gov.in)' : 'Offline fallback'}
+              </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-gray-700">Commodities Highlighted</span>
-              <span className="font-semibold text-gray-900">{marketMetrics.length}</span>
+              <span className="text-gray-600">Records Analyzed</span>
+              <span className="font-semibold text-gray-900">{prices.length}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-gray-700">Price Unit</span>
-              <span className="font-semibold text-gray-900">INR / quintal</span>
+              <span className="text-gray-600">Active Mandis</span>
+              <span className="font-semibold text-gray-900">
+                {activeMandis} across {activeStates} state{activeStates === 1 ? '' : 's'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-gray-600">Currency / Unit</span>
+              <span className="font-semibold text-gray-900">INR (₹) / quintal</span>
             </div>
           </div>
         </div>
-        <div className="bg-gradient-to-br from-white to-gray-50 p-8 rounded-2xl border-2 border-gray-200 shadow-xl">
-          <h3 className="text-2xl font-bold text-gray-900 mb-6">Highest Modal Prices</h3>
-          <div className="space-y-3">
-            {[...marketMetrics]
-              .sort((a, b) => (Number(b.price) || 0) - (Number(a.price) || 0))
-              .slice(0, 3)
-              .map((m) => (
-                <div key={m.name} className="flex items-center justify-between p-3 bg-green-50 rounded-lg gap-3">
-                  <div className="min-w-0">
-                    <span className="font-medium text-gray-800 block truncate">{m.name}</span>
-                    {m.volume ? <span className="text-xs text-gray-500">{m.volume}</span> : null}
-                  </div>
-                  <span className="font-semibold text-green-700 whitespace-nowrap">{formatINR(Number(m.price) || 0)}</span>
+
+        <div className="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm">
+          <h3 className="text-xl font-bold text-gray-900 mb-4">Highest Modal Prices</h3>
+          <div className="space-y-2.5">
+            {topCommodities.slice(0, 3).map((m) => (
+              <div key={m.id || m.name} className="flex items-center justify-between p-3 bg-green-50 rounded-xl gap-3">
+                <div className="min-w-0">
+                  <span className="font-medium text-gray-900 block truncate text-sm">{m.name}</span>
+                  <span className="text-xs text-gray-600">{m.market} • {m.volume}</span>
                 </div>
-              ))}
-            {marketMetrics.length === 0 ? (
-              <p className="text-sm text-gray-500">Live commodity highlights will appear here once loaded.</p>
-            ) : null}
+                <span className="font-bold text-green-700 whitespace-nowrap text-sm">
+                  {formatINR(Number(m.currentPrice) || 0)}
+                </span>
+              </div>
+            ))}
           </div>
         </div>
-      </motion.div>
+      </div>
     </div>
   );
 });
