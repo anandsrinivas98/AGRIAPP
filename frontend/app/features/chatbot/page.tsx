@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect, useCallback } from 'react';
+import { API_BASE_URL } from '@/lib/config/api';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   PaperAirplaneIcon,
@@ -327,7 +328,7 @@ export default function ChatbotPage() {
         formData.append('file', selectedFile);
       }
 
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+      const apiUrl = API_BASE_URL;
       const token = typeof window !== 'undefined' ? localStorage.getItem('agrisense_token') : null;
       const response = await fetch(`${apiUrl}/api/chatbot`, {
         method: 'POST',

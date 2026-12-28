@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { API_BASE_URL as apiUrl } from '@/lib/config/api';
 
 // Helper: read the auth token from localStorage (same key used by AuthContext)
 const getAuthToken = (): string | null => {
@@ -62,7 +63,6 @@ const ChatHistoryModal = React.memo(function ChatHistoryModal({
   const loadSessions = useCallback(async () => {
     try {
       setIsLoading(true);
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
       const response = await fetch(`${apiUrl}/api/chatbot/sessions`, {
         credentials: 'include',
         headers: authHeaders(),
@@ -94,7 +94,6 @@ const ChatHistoryModal = React.memo(function ChatHistoryModal({
   const loadSessionHistory = useCallback(async (sessionId: string) => {
     try {
       setIsLoading(true);
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
       const response = await fetch(`${apiUrl}/api/chatbot/history/${sessionId}`, {
         credentials: 'include',
         headers: authHeaders(),
@@ -122,7 +121,6 @@ const ChatHistoryModal = React.memo(function ChatHistoryModal({
     if (!confirm('Are you sure you want to delete this conversation?')) return;
 
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
       const response = await fetch(`${apiUrl}/api/chatbot/history/${sessionId}`, {
         method: 'DELETE',
         credentials: 'include',

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useCallback } from 'react';
+import { API_BASE_URL } from '@/lib/config/api';
 import { motion } from 'framer-motion';
 import {
   BeakerIcon,
@@ -549,7 +550,7 @@ export default function PredictionInputForm({
                 // Fetch real weather for this location
                 setWeatherLoading(true);
                 try {
-                  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+                  const apiUrl = API_BASE_URL;
                   const res = await fetch(`${apiUrl}/api/weather?lat=${data.latitude}&lng=${data.longitude}`);
                   const result = await res.json();
                   if (result.success && result.data?.current) {
@@ -622,7 +623,7 @@ export default function PredictionInputForm({
                 onClick={async () => {
                   setWeatherLoading(true);
                   try {
-                    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+                    const apiUrl = API_BASE_URL;
                     const res = await fetch(`${apiUrl}/api/weather?lat=${locationData.latitude}&lng=${locationData.longitude}`);
                     const result = await res.json();
                     if (result.success && result.data?.current) {

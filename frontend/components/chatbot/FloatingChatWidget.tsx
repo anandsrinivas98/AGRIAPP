@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
+import { API_BASE_URL } from '@/lib/config/api';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
@@ -181,7 +182,7 @@ export default function FloatingChatWidget() {
       formData.append('conversationHistory', JSON.stringify(messages.slice(-4)));
       if (selectedImage) formData.append('image', selectedImage);
 
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+      const apiUrl = API_BASE_URL;
       const token = typeof window !== 'undefined' ? localStorage.getItem('agrisense_token') : null;
       const res = await fetch(`${apiUrl}/api/chatbot`, {
         method: 'POST',

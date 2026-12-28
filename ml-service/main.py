@@ -307,6 +307,7 @@ async def detect_disease(
         if len(image_data) > MAX_FILE_SIZE:
             raise HTTPException(status_code=413, detail="Image file exceeds 5MB size limit")
             
+        image_quality = await image_processor.assess_image_quality(image_data)
         processed_image = await image_processor.process_image(image_data)
         
         # Detect disease
@@ -314,18 +315,45 @@ async def detect_disease(
             image=processed_image,
             crop_type=crop_type
         )
+
+        raw_confidence = float(detection_result["confidence"])
+        quality_ok = bool(image_quality.get("ok", True))
+        low_conf = raw_confidence < 0.60
+        is_uncertain = (not quality_ok) or low_conf
+
+        reasons = []
+        if not quality_ok:
+            reasons.extend(image_quality.get("retake_guidance", []))
+        if low_conf:
+            reasons.append("Model confidence is below 60%. Retake a clearer daylight photo or consult a local agronomist.")
+        uncertainty_reason = " ".join(reasons) if reasons else None
+
+        # Prevent misleadingly high confidence scores on severely blurred/dark/blank images
+        display_confidence = min(raw_confidence, 0.49) if not quality_ok else raw_confidence
+        display_severity = (
+            "Uncertain"
+            if (not quality_ok and "healthy" not in detection_result["detected_disease"].lower())
+            else detection_result["severity"]
+        )
         
-        logger.info(f"Detected disease: {detection_result['detected_disease']} with confidence: {detection_result['confidence']}")
+        logger.info(
+            f"Detected disease: {detection_result['detected_disease']} "
+            f"raw_conf={raw_confidence} display_conf={display_confidence} "
+            f"quality_ok={quality_ok} warnings={image_quality.get('warnings')}"
+        )
         
         return DiseaseDetectionResponse(
             success=True,
             detected_disease=detection_result["detected_disease"],
-            confidence=detection_result["confidence"],
-            severity=detection_result["severity"],
+            confidence=round(display_confidence, 6),
+            severity=display_severity,
             all_predictions=[
                 DiseasePrediction(**p) for p in detection_result["all_predictions"]
             ],
             recommendations=detection_result["recommendations"],
+            image_quality=image_quality,
+            is_uncertain=is_uncertain,
+            uncertainty_reason=uncertainty_reason,
             timestamp=detection_result.get("timestamp", datetime.now().isoformat())
         )
         

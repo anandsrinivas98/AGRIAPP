@@ -333,11 +333,12 @@ class DiseaseDetector:
         for prob, idx in zip(top5_probs.tolist(), top5_indices.tolist()):
             label = self.disease_classes[idx]
             lookup = TREATMENT_LOOKUP.get(label, {"treatment": "", "prevention": ""})
+            pred_severity = "None" if "healthy" in label.lower() else severity_from_confidence(float(prob))
             all_predictions.append(
                 {
                     "disease": label,
                     "confidence": round(float(prob), 6),
-                    "severity": severity_from_confidence(float(prob)),
+                    "severity": pred_severity,
                     "treatment": lookup["treatment"],
                     "prevention": lookup["prevention"],
                 }

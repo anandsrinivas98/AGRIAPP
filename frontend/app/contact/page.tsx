@@ -22,7 +22,11 @@ export default function ContactPage() {
           </h1>
           
           <p className="text-xl text-gray-600 max-w-2xl mx-auto">
-            We'd love to hear from you! Our contact page is under construction. For now, reach us at support@agrisense.com
+            We&apos;d love to hear from you! For product support, feedback, or privacy requests, reach us at{' '}
+            <a href="mailto:support@agrisense.dev" className="font-semibold text-purple-700 underline">
+              support@agrisense.dev
+            </a>
+            .
           </p>
 
           <Link href="/">

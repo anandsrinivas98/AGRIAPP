@@ -6,6 +6,7 @@ import dynamic from 'next/dynamic';
 import PageHeader from '@/components/shared/PageHeader';
 import LoadingSpinner from '@/components/shared/LoadingSpinner';
 import LocationSearchMap from '@/components/shared/LocationSearchMap';
+import { ML_SERVICE_URL } from '@/lib/config/api';
 import { 
   BeakerIcon, 
   CloudIcon, 
@@ -38,6 +39,7 @@ export default function CropRecommendationPage() {
     location: ''
   });
 
+  const [locationError, setLocationError] = useState<string | null>(null);
   const [locationData, setLocationData] = useState<any>(null);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -87,10 +89,21 @@ export default function CropRecommendationPage() {
     e.preventDefault();
     
     // Validate all fields are filled
+    if (!formData.location) {
+      setLocationError('Please search and select a location (or tap GPS) before getting recommendations.');
+      toast.error('Please select a location first');
+      return;
+    }
+    setLocationError(null);
     if (!formData.nitrogen || !formData.phosphorus || !formData.potassium || 
         !formData.ph || !formData.temperature || !formData.humidity || 
-        !formData.rainfall || !formData.location) {
+        !formData.rainfall) {
       toast.error('Please fill in all fields');
+      return;
+    }
+
+    if (!ML_SERVICE_URL) {
+      toast.error('ML service URL is not configured (NEXT_PUBLIC_ML_SERVICE_URL).');
       return;
     }
 
@@ -98,9 +111,8 @@ export default function CropRecommendationPage() {
     setRecommendations(null);
 
     try {
-      // Call the ML service API
-      const mlBase = process.env.NEXT_PUBLIC_ML_SERVICE_URL || 'http://localhost:7860';
-      const response = await fetch(`${mlBase}/recommend/crop`, {
+      // Call the configured ML service API (strictly env-driven)
+      const response = await fetch(`${ML_SERVICE_URL}/recommend/crop`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -355,20 +367,29 @@ export default function CropRecommendationPage() {
                 
                 {/* Show map only if no location is selected */}
                 {!locationData && (
-                  <LocationSearchMap
-                    onLocationSelect={(data) => {
-                      setLocationData(data);
-                      setFormData(prev => ({
-                        ...prev,
-                        location: `${data.city}, ${data.state}`,
-                        temperature: data.weather?.temperature?.toString() || prev.temperature,
-                        humidity: data.weather?.humidity?.toString() || prev.humidity,
-                        rainfall: data.weather?.precipitation?.toString() || prev.rainfall
-                      }));
-                      toast.success('Weather data auto-filled from location!');
-                    }}
-                    initialLocation={formData.location}
-                  />
+                  <>
+                    <LocationSearchMap
+                      onLocationSelect={(data) => {
+                        setLocationError(null);
+                        setLocationData(data);
+                        const label = [data.city, data.state].filter(Boolean).join(', ');
+                        setFormData(prev => ({
+                          ...prev,
+                          location: label,
+                          temperature: data.weather?.temperature?.toString() || prev.temperature,
+                          humidity: data.weather?.humidity?.toString() || prev.humidity,
+                          rainfall: data.weather?.precipitation?.toString() || prev.rainfall
+                        }));
+                        toast.success(`Location set to ${label}!`);
+                      }}
+                      initialLocation={formData.location}
+                    />
+                    {locationError ? (
+                      <p className="mt-2 text-sm text-red-600 font-medium" role="alert">
+                        {locationError}
+                      </p>
+                    ) : null}
+                  </>
                 )}
                 
                 {/* Show location details after selection */}
@@ -385,7 +406,9 @@ export default function CropRecommendationPage() {
                         </div>
                         <div>
                           <h4 className="font-bold text-gray-900 text-lg">{locationData.city}</h4>
-                          <p className="text-sm text-gray-600">{locationData.state}, {locationData.country}</p>
+                          <p className="text-sm text-gray-600">
+                            {[locationData.state, locationData.country].filter(Boolean).join(', ')}
+                          </p>
                           <p className="text-xs text-gray-500 mt-1">
                             📍 {parseFloat(locationData.latitude).toFixed(4)}, {parseFloat(locationData.longitude).toFixed(4)}
                           </p>

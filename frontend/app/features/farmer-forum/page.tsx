@@ -50,6 +50,12 @@ export default function FarmerForumPage() {
   const [showCreateListing, setShowCreateListing] = useState(false);
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const tab = new URLSearchParams(window.location.search).get('tab');
+      if (tab && ['discussions', 'marketplace', 'knowledge', 'experts'].includes(tab)) {
+        setActiveTab(tab);
+      }
+    }
     loadData();
   }, []);
 

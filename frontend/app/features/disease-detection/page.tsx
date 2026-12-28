@@ -4,6 +4,7 @@ import { useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import PageHeader from '@/components/shared/PageHeader';
 import LoadingSpinner from '@/components/shared/LoadingSpinner';
+import { API_BASE_URL, ML_SERVICE_URL } from '@/lib/config/api';
 import { 
   CloudArrowUpIcon,
   PhotoIcon,
@@ -240,12 +241,8 @@ export default function DiseaseDetectionPage() {
         formData.append('crop_type', cropType);
       }
 
-      const backendUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
-      const mlUrl = process.env.NEXT_PUBLIC_ML_SERVICE_URL || (
-        typeof window !== 'undefined' && window.location.hostname !== 'localhost'
-          ? 'https://anandsrinivas-agrisense-ml.hf.space'
-          : 'http://localhost:8000'
-      );
+      const backendUrl = API_BASE_URL;
+      const mlUrl = ML_SERVICE_URL;
       const token = typeof window !== 'undefined' 
         ? (localStorage.getItem('agrisense_token') || localStorage.getItem('token'))
         : null;

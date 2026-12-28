@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 
 const PING_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+import { API_BASE_URL as API_URL } from '@/lib/config/api';
 
 /**
  * Pings the backend /health endpoint from the browser every 10 minutes.

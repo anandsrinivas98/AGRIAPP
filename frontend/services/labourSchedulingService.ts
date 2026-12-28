@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+import { API_BASE_URL as API_URL } from '@/lib/config/api';
 
 // Create axios instance with base URL
 const api = axios.create({

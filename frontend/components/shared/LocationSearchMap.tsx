@@ -28,7 +28,7 @@ export default function LocationSearchMap({ onLocationSelect, initialLocation }:
 
     try {
       const response = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=5&countrycodes=in`
+        `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&q=${encodeURIComponent(query)}&limit=5&countrycodes=in`
       );
       const data = await response.json();
       setSearchResults(data);
@@ -145,18 +145,33 @@ export default function LocationSearchMap({ onLocationSelect, initialLocation }:
     const lat = parseFloat(location.lat);
     const lon = parseFloat(location.lon);
 
-    // Prioritize more specific location names
-    const specificLocation = location.address?.town || 
-                            location.address?.village || 
-                            location.address?.suburb ||
-                            location.address?.city || 
-                            'Unknown';
+    const displayParts = typeof location.display_name === 'string'
+      ? location.display_name.split(',').map((s: string) => s.trim()).filter(Boolean)
+      : [];
+
+    // Prioritize specific address fields, falling back to Nominatim display_name parts
+    const specificLocation =
+      location.address?.town ||
+      location.address?.village ||
+      location.address?.suburb ||
+      location.address?.city ||
+      location.address?.city_district ||
+      location.address?.state_district ||
+      location.address?.county ||
+      displayParts[0] ||
+      'Selected Location';
+
+    const stateName =
+      location.address?.state ||
+      location.address?.region ||
+      (displayParts.length >= 2 ? displayParts[displayParts.length - 2] : '') ||
+      '';
     
     const locationData = {
       latitude: lat.toFixed(6),
       longitude: lon.toFixed(6),
       city: specificLocation,
-      state: location.address?.state || 'Unknown',
+      state: stateName,
       country: location.address?.country || 'India',
       formatted: location.display_name,
       // Add more detailed address info

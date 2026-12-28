@@ -50,4 +50,7 @@ class DiseaseDetectionResponse(BaseModel):
     severity: str
     all_predictions: List[DiseasePrediction]
     recommendations: Dict[str, str]
+    image_quality: Optional[Dict[str, Any]] = None
+    is_uncertain: bool = False
+    uncertainty_reason: Optional[str] = None
     timestamp: Optional[str] = None

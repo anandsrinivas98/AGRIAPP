@@ -13,25 +13,24 @@ const footerLinks = {
     { key: 'features', href: '/features' },
     { key: 'pricing', href: '/pricing' },
     { key: 'demo', href: '/demo' },
-    { key: 'api', href: '/api-docs' },
+    { key: 'marketplace', href: '/marketplace' },
   ],
   company: [
     { key: 'about', href: '/about' },
-    { key: 'careers', href: '/careers' },
-    { key: 'blog', href: '/blog' },
+    { key: 'blog', href: '/features/farmer-forum?tab=knowledge' },
     { key: 'contact', href: '/contact' },
   ],
   resources: [
-    { key: 'documentation', href: '/docs' },
-    { key: 'help_center', href: '/help' },
-    { key: 'community', href: '/forum' },
+    { key: 'community', href: '/features/farmer-forum' },
+    { key: 'weather', href: '/weather' },
+    { key: 'help_center', href: '/contact' },
     { key: 'status', href: '/status' },
   ],
   legal: [
     { key: 'privacy', href: '/privacy' },
     { key: 'terms', href: '/terms' },
-    { key: 'security', href: '/security' },
-    { key: 'cookies', href: '/cookies' },
+    { key: 'security', href: '/privacy#security' },
+    { key: 'cookies', href: '/privacy#cookies' },
   ],
 };
 

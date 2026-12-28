@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import ProtectedRoute from '../../../components/auth/ProtectedRoute';
 import LocationSearchMap from '../../../components/shared/LocationSearchMap';
 import PageHeader from '../../../components/shared/PageHeader';
+import { API_BASE_URL } from '@/lib/config/api';
 import toast from 'react-hot-toast';
 
 function WeatherContent() {
@@ -17,7 +18,7 @@ function WeatherContent() {
   const fetchWeather = async () => {
     setLoading(true);
     try {
-      const response = await fetch(`http://localhost:5000/api/weather/current?lat=${location.lat}&lon=${location.lon}`);
+      const response = await fetch(`${API_BASE_URL}/api/weather/current?lat=${location.lat}&lon=${location.lon}`);
       
       if (response.ok) {
         const data = await response.json();
