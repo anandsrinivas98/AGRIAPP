@@ -39,8 +39,65 @@ export default function CropRecommendationPage() {
     location: ''
   });
 
-  const [locationError, setLocationError] = useState<string | null>(null);
   const [locationData, setLocationData] = useState<any>(null);
+  const [weatherLoading, setWeatherLoading] = useState(false);
+
+  const handleAutoFillWeather = async () => {
+    const lat = parseFloat(locationData?.latitude);
+    const lon = parseFloat(locationData?.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+      toast.error('Please select a farmland location first.');
+      return;
+    }
+
+    setWeatherLoading(true);
+    try {
+      const url =
+        `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+        `&current=temperature_2m,relative_humidity_2m&daily=precipitation_sum&past_days=30&forecast_days=1&timezone=auto`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('Weather service unavailable');
+      const data = await res.json();
+
+      const temp = typeof data?.current?.temperature_2m === 'number'
+        ? Math.round(data.current.temperature_2m * 10) / 10
+        : null;
+      const humidity = typeof data?.current?.relative_humidity_2m === 'number'
+        ? Math.round(data.current.relative_humidity_2m)
+        : null;
+      const dailyRain: number[] = Array.isArray(data?.daily?.precipitation_sum)
+        ? data.daily.precipitation_sum.filter((v: any) => typeof v === 'number' && Number.isFinite(v))
+        : [];
+      const rain30Days = dailyRain.length > 0
+        ? Math.min(500, Math.max(0, Math.round(dailyRain.reduce((a, b) => a + b, 0))))
+        : null;
+
+      setFormData((prev) => ({
+        ...prev,
+        temperature: temp !== null ? String(temp) : prev.temperature,
+        humidity: humidity !== null ? String(humidity) : prev.humidity,
+        rainfall: rain30Days !== null ? String(rain30Days) : prev.rainfall,
+      }));
+      setLocationData((prev: any) =>
+        prev
+          ? {
+              ...prev,
+              weather: {
+                temperature: temp ?? prev.weather?.temperature,
+                humidity: humidity ?? prev.weather?.humidity,
+                precipitation: rain30Days ?? prev.weather?.precipitation,
+                period: 'Last 30 days total',
+              },
+            }
+          : prev
+      );
+      toast.success('Weather auto-filled from selected farmland location (rainfall: last 30 days total)!');
+    } catch {
+      toast.error('Could not auto-fill weather data. You can enter it manually above.');
+    } finally {
+      setWeatherLoading(false);
+    }
+  };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
@@ -88,17 +145,11 @@ export default function CropRecommendationPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    // Validate all fields are filled
-    if (!formData.location) {
-      setLocationError('Please search and select a location (or tap GPS) before getting recommendations.');
-      toast.error('Please select a location first');
-      return;
-    }
-    setLocationError(null);
+    // Allow manual weather input without requiring farmland location
     if (!formData.nitrogen || !formData.phosphorus || !formData.potassium || 
         !formData.ph || !formData.temperature || !formData.humidity || 
         !formData.rainfall) {
-      toast.error('Please fill in all fields');
+      toast.error('Please fill in all soil and weather fields');
       return;
     }
 
@@ -125,7 +176,7 @@ export default function CropRecommendationPage() {
           temperature: parseFloat(formData.temperature),
           humidity: parseFloat(formData.humidity),
           rainfall: parseFloat(formData.rainfall),
-          location: formData.location
+          location: formData.location.trim() || 'Manual Entry'
         })
       });
 
@@ -341,7 +392,7 @@ export default function CropRecommendationPage() {
                   </div>
                   <div className="col-span-2">
                     <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Rainfall (mm)
+                      Rainfall (mm — Last 30 days / monthly total)
                     </label>
                     <input
                       type="number"
@@ -351,45 +402,42 @@ export default function CropRecommendationPage() {
                       required
                       min="0"
                       max="500"
-                      placeholder="0-500"
+                      placeholder="e.g., 100-250 (monthly total in mm)"
                       className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-green-500 focus:ring-4 focus:ring-green-100 outline-none transition-all"
                     />
+                    <p className="text-xs text-gray-500 mt-1.5">
+                      Measurement period: cumulative rainfall over the past 30 days or average monthly rainfall during your growing season.
+                    </p>
                   </div>
                 </div>
               </div>
 
-              {/* Location Selection - Above Submit Button */}
+              {/* Farmland Location Selection (Optional) */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center space-x-2">
-                  <MapPinIcon className="w-5 h-5 text-red-600" />
-                  <span>Location</span>
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="text-sm font-medium text-gray-700 flex items-center space-x-2">
+                    <MapPinIcon className="w-5 h-5 text-red-600" />
+                    <span>Farmland Location (Optional)</span>
+                  </label>
+                </div>
+                <p className="text-xs text-gray-500 mb-2.5">
+                  Your current GPS location may differ from your farmland. Search your field location to auto-fill weather, or leave empty to enter weather manually.
+                </p>
                 
                 {/* Show map only if no location is selected */}
                 {!locationData && (
-                  <>
-                    <LocationSearchMap
-                      onLocationSelect={(data) => {
-                        setLocationError(null);
-                        setLocationData(data);
-                        const label = [data.city, data.state].filter(Boolean).join(', ');
-                        setFormData(prev => ({
-                          ...prev,
-                          location: label,
-                          temperature: data.weather?.temperature?.toString() || prev.temperature,
-                          humidity: data.weather?.humidity?.toString() || prev.humidity,
-                          rainfall: data.weather?.precipitation?.toString() || prev.rainfall
-                        }));
-                        toast.success(`Location set to ${label}!`);
-                      }}
-                      initialLocation={formData.location}
-                    />
-                    {locationError ? (
-                      <p className="mt-2 text-sm text-red-600 font-medium" role="alert">
-                        {locationError}
-                      </p>
-                    ) : null}
-                  </>
+                  <LocationSearchMap
+                    onLocationSelect={(data) => {
+                      setLocationData(data);
+                      const label = [data.city, data.state].filter(Boolean).join(', ');
+                      setFormData(prev => ({
+                        ...prev,
+                        location: label,
+                      }));
+                      toast.success(`Farmland location set to ${label}. Click "Auto-fill Weather Data" if you want to pull weather.`);
+                    }}
+                    initialLocation={formData.location}
+                  />
                 )}
                 
                 {/* Show location details after selection */}
@@ -425,13 +473,32 @@ export default function CropRecommendationPage() {
                         Change
                       </button>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={handleAutoFillWeather}
+                      disabled={weatherLoading}
+                      className="w-full flex items-center justify-center space-x-2 py-2.5 px-4 bg-white border-2 border-green-300 hover:bg-green-100 text-green-800 font-semibold text-sm rounded-xl transition-all disabled:opacity-60"
+                    >
+                      {weatherLoading ? (
+                        <>
+                          <div className="w-4 h-4 border-2 border-green-700 border-t-transparent rounded-full animate-spin" />
+                          <span>Fetching farmland weather...</span>
+                        </>
+                      ) : (
+                        <>
+                          <CloudIcon className="w-4 h-4 text-blue-600" />
+                          <span>Auto-fill Weather Data</span>
+                        </>
+                      )}
+                    </button>
                     
                     {/* Weather info if available */}
                     {locationData.weather && (
                       <div className="bg-white rounded-xl p-4 mt-4">
                         <p className="text-xs text-green-700 font-semibold mb-3 flex items-center space-x-2">
                           <CheckCircleIcon className="w-4 h-4" />
-                          <span>Weather data auto-filled above</span>
+                          <span>Weather data auto-filled ({locationData.weather.period || 'Last 30 days total'})</span>
                         </p>
                         <div className="grid grid-cols-3 gap-3">
                           <div className="text-center">
@@ -443,7 +510,7 @@ export default function CropRecommendationPage() {
                             <div className="text-lg font-bold text-gray-900">{locationData.weather.humidity}%</div>
                           </div>
                           <div className="text-center">
-                            <div className="text-xs text-gray-600 mb-1">Rainfall</div>
+                            <div className="text-xs text-gray-600 mb-1">Rainfall (30d)</div>
                             <div className="text-lg font-bold text-gray-900">{locationData.weather.precipitation}mm</div>
                           </div>
                         </div>
