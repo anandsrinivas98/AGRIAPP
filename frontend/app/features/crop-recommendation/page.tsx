@@ -364,6 +364,7 @@ export default function CropRecommendationPage() {
                     </label>
                     <input
                       type="number"
+                      step="any"
                       name="temperature"
                       value={formData.temperature}
                       onChange={handleInputChange}
@@ -380,6 +381,7 @@ export default function CropRecommendationPage() {
                     </label>
                     <input
                       type="number"
+                      step="any"
                       name="humidity"
                       value={formData.humidity}
                       onChange={handleInputChange}
@@ -396,6 +398,7 @@ export default function CropRecommendationPage() {
                     </label>
                     <input
                       type="number"
+                      step="any"
                       name="rainfall"
                       value={formData.rainfall}
                       onChange={handleInputChange}
