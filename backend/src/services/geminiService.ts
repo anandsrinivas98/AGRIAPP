@@ -25,12 +25,39 @@ interface ChatMessage {
   parts: string;
 }
 
+export type AiProviderSource = 'gemini' | 'openrouter';
+
+export interface AiGenerationResult {
+  text: string;
+  source: AiProviderSource;
+  model: string;
+  latencyMs: number;
+}
+
+const AI_PROVIDER_TIMEOUT_MS = Number(process.env.AI_PROVIDER_TIMEOUT_MS || '18000');
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 class GeminiService {
   private geminiModel: GenerativeModel;
 
   constructor() {
     this.geminiModel = genAI.getGenerativeModel({
-      model: 'gemini-2.0-flash',
+      model: 'gemini-2.5-flash',
       generationConfig: { temperature: 0.7, maxOutputTokens: 1024 },
     });
     console.log('✅ AI service initialized — Gemini → OpenRouter fallback chain ready');
@@ -100,6 +127,7 @@ One or two sentences answering the question directly.
         'X-Title': 'AgriSense AI Assistant',
       },
       body: JSON.stringify({ model, messages, max_tokens: 1024, temperature: 0.7 }),
+      signal: AbortSignal.timeout(AI_PROVIDER_TIMEOUT_MS),
     });
 
     if (!res.ok) {
@@ -114,22 +142,21 @@ One or two sentences answering the question directly.
   }
 
   /**
-   * Main response generator:
-   * 1. Try Gemini
-   * 2. If fail → OpenRouter Model A (llama-3.3-70b)
-   * 3. If fail → OpenRouter Model B (mistral-7b)
-   * 4. If fail → OpenRouter Model C (gemma-3-12b)
+   * Main response generator with explicit provider metadata so callers never
+   * disguise fallback text as live AI output.
    */
-  async generateResponse(
+  async generateResponseWithMeta(
     userMessage: string,
     context: string,
     conversationHistory: ChatMessage[] = [],
     intent?: any
-  ): Promise<string> {
+  ): Promise<AiGenerationResult> {
     const systemPrompt = this.buildSystemPrompt(context);
+    const errors: string[] = [];
 
     // Step 1: Try Gemini
     if (process.env.GEMINI_API_KEY) {
+      const started = Date.now();
       try {
         const history = conversationHistory
           .slice(-4)
@@ -139,33 +166,54 @@ One or two sentences answering the question directly.
         if (history.length > 0 && history[0].role !== 'user') history.shift();
 
         const chat = this.geminiModel.startChat({ history });
-        const result = await chat.sendMessage(`${systemPrompt}\n\nFarmer's Question: ${userMessage}`);
+        const result = await withTimeout(
+          chat.sendMessage(`${systemPrompt}\n\nFarmer's Question: ${userMessage}`),
+          AI_PROVIDER_TIMEOUT_MS,
+          'Gemini'
+        );
         const text = result.response.text();
         if (text.trim()) {
-          console.log('✅ Response from Gemini');
-          return text;
+          console.log(`✅ Response from Gemini (${Date.now() - started}ms)`);
+          return { text, source: 'gemini', model: 'gemini-2.5-flash', latencyMs: Date.now() - started };
         }
         throw new Error('Empty Gemini response');
       } catch (error: any) {
         const isQuota = error.status === 429 || error.message?.includes('quota') || error.message?.includes('429');
-        console.warn(`⚠️ Gemini failed (${isQuota ? 'quota' : error.message}), trying OpenRouter...`);
+        const reason = isQuota ? 'quota' : (error?.message || 'error');
+        errors.push(`gemini:${reason}`);
+        console.warn(`⚠️ Gemini failed (${reason}), trying OpenRouter...`);
       }
     }
 
-    // Step 2-4: Try OpenRouter models in order
+    // Step 2: Try OpenRouter models in order
     if (OPENROUTER_KEY) {
       for (const model of OPENROUTER_MODELS) {
+        const started = Date.now();
         try {
           const text = await this.tryOpenRouter(model, systemPrompt, conversationHistory, userMessage);
-          console.log(`✅ Response from OpenRouter: ${model}`);
-          return text;
+          console.log(`✅ Response from OpenRouter: ${model} (${Date.now() - started}ms)`);
+          return { text, source: 'openrouter', model, latencyMs: Date.now() - started };
         } catch (error: any) {
+          errors.push(`openrouter:${error?.message || 'error'}`);
           console.warn(`⚠️ OpenRouter ${model} failed: ${error.message}`);
         }
       }
     }
 
-    throw new Error('All AI providers failed. Please try again in a moment.');
+    throw new Error(`All AI providers failed (${errors.join('; ') || 'no API keys configured'}). Please try again in a moment.`);
+  }
+
+  /**
+   * Backwards-compatible helper returning only generated text.
+   */
+  async generateResponse(
+    userMessage: string,
+    context: string,
+    conversationHistory: ChatMessage[] = [],
+    intent?: any
+  ): Promise<string> {
+    const result = await this.generateResponseWithMeta(userMessage, context, conversationHistory, intent);
+    return result.text;
   }
 
   /**
@@ -203,7 +251,7 @@ Provide a detailed structured analysis with these sections:
 
 Be specific, practical, and farmer-friendly.`;
 
-      const visionModel = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
+      const visionModel = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
       const result = await visionModel.generateContent([
         analysisPrompt,
         { inlineData: { data: base64Image, mimeType } },

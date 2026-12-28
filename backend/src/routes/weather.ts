@@ -225,6 +225,11 @@ router.get('/', async (req, res): Promise<void> => {
     
     res.json({
       success: true,
+      source: 'open-meteo',
+      dataQuality: {
+        weather: 'open-meteo-live',
+        syntheticSections: ['irrigation', 'soil', 'trends', 'tasks'],
+      },
       data: weatherData
     });
   } catch (error) {
@@ -281,6 +286,8 @@ router.get('/current', async (req, res): Promise<void> => {
     
     res.json({
       success: true,
+      source: 'mock-legacy',
+      available: false,
       data: weatherData
     });
   } catch (error) {

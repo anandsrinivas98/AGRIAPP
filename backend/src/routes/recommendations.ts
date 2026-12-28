@@ -85,6 +85,8 @@ router.post('/', async (req, res): Promise<void> => {
 
       res.json({
         success: true,
+        available: true,
+        source: 'ml-service',
         data: {
           recommendations,
           reasons
@@ -124,6 +126,8 @@ router.post('/', async (req, res): Promise<void> => {
 
       res.json({
         success: true,
+        available: false,
+        source: 'fallback',
         data: {
           recommendations: mockRecommendations,
           reasons: mockReasons

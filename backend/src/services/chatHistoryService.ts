@@ -150,7 +150,7 @@ class ChatHistoryService {
   }
 
   /**
-   * Get chat session
+   * Get chat session with strict ownership enforcement (prevents cross-user IDOR).
    */
   private async getSession(sessionId: string, userId: string): Promise<ChatSession | null> {
     try {
@@ -159,10 +159,13 @@ class ChatHistoryService {
       });
 
       if (!record) return null;
+      if (record.userId !== userId) {
+        return null;
+      }
 
       return {
         sessionId,
-        userId,
+        userId: record.userId,
         messages: JSON.parse(record.message),
         contextMemory: record.response || undefined,
       };
@@ -170,6 +173,18 @@ class ChatHistoryService {
       console.error('Get session error:', error);
       return null;
     }
+  }
+
+  /**
+   * Check whether a session exists and belongs to the requesting user.
+   */
+  async verifySessionOwnership(sessionId: string, userId: string): Promise<'owned' | 'missing' | 'forbidden'> {
+    const record = await prisma.chatMessage.findUnique({
+      where: { sessionId },
+      select: { userId: true },
+    });
+    if (!record) return 'missing';
+    return record.userId === userId ? 'owned' : 'forbidden';
   }
 
   /**
@@ -249,21 +264,24 @@ class ChatHistoryService {
   }
 
   /**
-   * Clear chat history for a session
+   * Clear chat history for a session (strictly scoped to the owning userId).
    */
-  async clearHistory(sessionId: string): Promise<void> {
+  async clearHistory(sessionId: string, userId: string): Promise<{ status: 'deleted' | 'missing' | 'forbidden' }> {
     try {
-      console.log(`🗑️  Deleting session: ${sessionId}`);
-      const result = await prisma.chatMessage.delete({
-        where: { sessionId },
+      console.log(`🗑️  Deleting session: ${sessionId} for user: ${userId}`);
+      const ownership = await this.verifySessionOwnership(sessionId, userId);
+      if (ownership !== 'owned') {
+        return { status: ownership };
+      }
+      await prisma.chatMessage.deleteMany({
+        where: { sessionId, userId },
       });
       console.log(`✅ Session deleted successfully: ${sessionId}`);
-      return;
+      return { status: 'deleted' };
     } catch (error: any) {
       if (error.code === 'P2025') {
         console.log(`⚠️  Session not found: ${sessionId}`);
-        // Session doesn't exist, that's okay
-        return;
+        return { status: 'missing' };
       }
       console.error('❌ Clear history error:', error);
       throw error;

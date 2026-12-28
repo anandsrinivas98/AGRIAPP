@@ -4,6 +4,7 @@ dotenv.config();
 
 const env = process.env.NODE_ENV || 'development';
 const jwtSecret = process.env.JWT_SECRET || (env === 'test' ? 'test-jwt-secret-key-12345' : '');
+const jwtRefreshSecret = process.env.JWT_REFRESH_SECRET || (env === 'test' ? 'test-jwt-refresh-secret-key-67890' : '');
 
 if (!jwtSecret || jwtSecret === 'your-super-secret-jwt-key' || jwtSecret === 'dev-only-insecure-secret-key-change-me') {
   if (env !== 'test') {
@@ -21,7 +22,19 @@ export const config = {
   
   jwt: {
     secret: jwtSecret,
-    expiresIn: process.env.JWT_EXPIRES_IN || '7d',
+    refreshSecret: jwtRefreshSecret,
+    expiresIn: process.env.JWT_EXPIRES_IN || '7d', // Legacy web cookie JWT TTL
+    accessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '15m', // Mobile/v1 short-lived access token
+    accessExpiresInSeconds: parseInt(process.env.JWT_ACCESS_EXPIRES_SECONDS || '900', 10),
+    refreshExpiresInDays: parseInt(process.env.JWT_REFRESH_EXPIRES_DAYS || '30', 10),
+  },
+
+  market: {
+    agmarknetApiKey: process.env.AGMARKNET_API_KEY || '',
+    agmarknetBaseUrl: process.env.AGMARKNET_API_URL || 'https://api.data.gov.in/resource',
+    agmarknetResourceId: process.env.AGMARKNET_RESOURCE_ID || '9ef84268-d588-465a-a308-a864a43d0070',
+    ogdApiKey: process.env.OGD_API_KEY || '',
+    cacheTtlSeconds: parseInt(process.env.MARKET_CACHE_TTL_SECONDS || '900', 10),
   },
   
   redis: {

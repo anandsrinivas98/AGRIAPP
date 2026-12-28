@@ -49,6 +49,9 @@ router.post('/yield', auth, async (req, res): Promise<void> => {
           upper: Math.round((predictedYield * 1.15) * 100) / 100
         },
         confidence: 0.78,
+        source: 'mock-legacy',
+        isMock: true,
+        warning: 'Legacy estimation formula — use /api/v1/ai/yield-predictions for ML-backed predictions.',
         inputParameters: { crop, area, avgRainfall, pesticideUsage, temperature }
       }
     });

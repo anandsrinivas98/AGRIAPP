@@ -29,9 +29,25 @@ interface VectorDocument {
   };
 }
 
+export function getEmbeddingConfig() {
+  const model = process.env.GEMINI_EMBEDDING_MODEL || 'gemini-embedding-001';
+  const rawDim = Number(process.env.GEMINI_EMBEDDING_DIM || '768');
+  const dimension = Number.isFinite(rawDim) && rawDim > 0 ? Math.floor(rawDim) : 768;
+  const collectionName = (process.env.CHROMA_COLLECTION_NAME || 'agricultural_knowledge').trim() || 'agricultural_knowledge';
+  return { model, dimension, collectionName };
+}
+
+export function isValidEmbeddingVector(vec: unknown, expectedDim: number): vec is number[] {
+  return Array.isArray(vec) && vec.length === expectedDim && vec.every((n) => typeof n === 'number' && Number.isFinite(n));
+}
+
 class VectorService {
   private collection: Collection | null = null;
-  private collectionName = 'agricultural_knowledge';
+  private collectionName = getEmbeddingConfig().collectionName;
+
+  getActiveCollectionName(): string {
+    return this.collectionName;
+  }
 
   /**
    * Initialize vector database collection
@@ -71,12 +87,21 @@ class VectorService {
    * Generate embeddings using Gemini
    */
   private async generateEmbeddings(texts: string[]): Promise<number[][]> {
+    const { model: embeddingModel, dimension: outputDim } = getEmbeddingConfig();
     try {
-      const model = genAI.getGenerativeModel({ model: 'text-embedding-004' });
+      const model = genAI.getGenerativeModel({ model: embeddingModel });
       const embeddings = await Promise.all(
         texts.map(async (text) => {
-          const result = await model.embedContent(text);
-          return result.embedding.values;
+          const result = await model.embedContent({
+            content: { role: 'user', parts: [{ text }] },
+            outputDimensionality: outputDim,
+          } as any);
+          const values: unknown = result.embedding.values;
+          if (!isValidEmbeddingVector(values, outputDim)) {
+            const got = Array.isArray(values) ? values.length : 'invalid';
+            throw new Error(`Embedding dimension mismatch: expected ${outputDim}, got ${got}`);
+          }
+          return values;
         })
       );
       return embeddings;
@@ -87,7 +112,7 @@ class VectorService {
         return [];
       }
       console.error('Error generating embeddings:', error);
-      return texts.map(() => new Array(768).fill(0));
+      return texts.map(() => new Array(outputDim).fill(0));
     }
   }
 

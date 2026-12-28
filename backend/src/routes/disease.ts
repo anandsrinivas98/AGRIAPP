@@ -116,10 +116,16 @@ router.post('/disease', auth, upload.single('image'), async (req, res): Promise<
         prevention: detection.prevention,
         allPredictions: detection.allPredictions,
         isHealthy: detection.isHealthy,
+        imageQuality: detection.imageQuality,
+        isUncertain: detection.isUncertain,
+        uncertaintyReason: detection.uncertaintyReason,
         imagePath: imagePath.replace(/\\/g, '/')
       }
     });
   } catch (error: any) {
+    if (imagePath && fs.existsSync(imagePath)) {
+      try { fs.unlinkSync(imagePath); } catch { /* ignore cleanup failure */ }
+    }
     console.error('Error during disease detection:', error.message);
     res.status(500).json({
       success: false,

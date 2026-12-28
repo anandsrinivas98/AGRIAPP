@@ -86,10 +86,11 @@ router.post(
   validate,
   async (req: AuthRequest, res: Response) => {
     try {
-      const shift = await labourSchedulingService.createShift(req.body);
-      res.json(shift);
+      const shift = await labourSchedulingService.createShift(req.user!.userId, req.body);
+      res.status(201).json(shift);
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      const code = error?.statusCode === 403 ? 403 : error?.statusCode === 404 ? 404 : 500;
+      res.status(code).json({ error: code === 500 ? 'Failed to create shift' : error.message });
     }
   }
 );
@@ -97,13 +98,15 @@ router.post(
 router.patch('/shifts/:id/status', authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const shift = await labourSchedulingService.updateShiftStatus(
+      req.user!.userId,
       req.params.id,
       req.body.status,
       req.body.actualTimes
     );
     res.json(shift);
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    const code = error?.statusCode === 403 ? 403 : error?.statusCode === 404 ? 404 : 500;
+    res.status(code).json({ error: code === 500 ? 'Failed to update shift status' : error.message });
   }
 });
 
@@ -119,10 +122,11 @@ router.get('/alerts', authenticate, async (req: AuthRequest, res: Response) => {
 
 router.patch('/alerts/:id/read', authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const alert = await labourSchedulingService.markAlertRead(req.params.id);
+    const alert = await labourSchedulingService.markAlertRead(req.user!.userId, req.params.id);
     res.json(alert);
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    const code = error?.statusCode === 403 ? 403 : error?.statusCode === 404 ? 404 : 500;
+    res.status(code).json({ error: code === 500 ? 'Failed to update alert' : error.message });
   }
 });
 

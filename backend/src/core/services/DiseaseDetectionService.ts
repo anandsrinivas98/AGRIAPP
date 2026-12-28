@@ -32,6 +32,14 @@ export interface ProcessedDiseaseDetection {
   imagePath?: string;
   cropType?: string;
   isHealthy: boolean;
+  imageQuality?: {
+    ok: boolean;
+    warnings: string[];
+    retake_guidance: string[];
+    metrics: Record<string, number>;
+  };
+  isUncertain?: boolean;
+  uncertaintyReason?: string | null;
   createdAt: Date;
 }
 
@@ -163,6 +171,9 @@ export class DiseaseDetectionService {
       imagePath: localImagePath,
       cropType: cropType || knowledge.crop,
       isHealthy: knowledge.isHealthy,
+      imageQuality: mlResponseData.image_quality || undefined,
+      isUncertain: Boolean(mlResponseData.is_uncertain),
+      uncertaintyReason: mlResponseData.uncertainty_reason || null,
       createdAt: new Date()
     };
   }

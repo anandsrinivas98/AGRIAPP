@@ -182,9 +182,17 @@ class ForumService {
       throw new Error('Unauthorized');
     }
 
+    const allowed: Record<string, unknown> = {};
+    if (typeof data?.title === 'string') allowed.title = data.title.trim();
+    if (typeof data?.content === 'string') allowed.content = data.content.trim();
+    if (typeof data?.categoryId === 'string') allowed.categoryId = data.categoryId;
+    if (Array.isArray(data?.tags)) allowed.tags = data.tags.map(String);
+    if (Array.isArray(data?.images)) allowed.images = data.images.map(String);
+    if (typeof data?.location === 'string') allowed.location = data.location.trim();
+
     return await prisma.forumThread.update({
       where: { id: threadId },
-      data
+      data: allowed
     });
   }
 
@@ -373,9 +381,22 @@ class ForumService {
       throw new Error('Unauthorized');
     }
 
+    const allowed: Record<string, unknown> = {};
+    const stringFields = ['title', 'description', 'category', 'unit', 'location', 'district', 'state', 'condition', 'status', 'contactPhone', 'contactEmail'];
+    for (const f of stringFields) {
+      if (typeof data?.[f] === 'string') allowed[f] = data[f].trim();
+    }
+    if (data?.price !== undefined && Number.isFinite(Number(data.price)) && Number(data.price) >= 0) {
+      allowed.price = Number(data.price);
+    }
+    if (data?.quantity !== undefined && Number.isFinite(Number(data.quantity)) && Number(data.quantity) >= 0) {
+      allowed.quantity = Number(data.quantity);
+    }
+    if (Array.isArray(data?.images)) allowed.images = data.images.map(String);
+
     return await prisma.forumMarketplace.update({
       where: { id: listingId },
-      data
+      data: allowed
     });
   }
 

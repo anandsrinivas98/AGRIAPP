@@ -1,124 +1,110 @@
-import { Router } from 'express';
+import { Router, Response } from 'express';
 import { auth } from '../middleware/auth';
+import { AuthRequest } from '../shared/types/auth';
+import { calendarTaskService } from '../services/calendarTaskService';
 
 const router = Router();
 
 /**
- * @swagger
- * /api/calendar/tasks:
- *   get:
- *     summary: Get calendar tasks
- *     tags: [Calendar]
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - in: query
- *         name: startDate
- *         schema:
- *           type: string
- *           format: date
- *         description: Start date
- *       - in: query
- *         name: endDate
- *         schema:
- *           type: string
- *           format: date
- *         description: End date
- *     responses:
- *       200:
- *         description: Calendar tasks
+ * Legacy-compatible /api/calendar/tasks endpoints backed by real Prisma CalendarTask CRUD.
  */
-router.get('/tasks', auth, async (req, res): Promise<void> => {
+router.get('/tasks', auth, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { startDate, endDate } = req.query;
-    
-    // Mock tasks
-    const mockTasks = [
-      {
-        id: '1',
-        title: 'Watering Schedule',
-        description: 'Water the tomato plants',
-        taskType: 'IRRIGATION',
-        crop: 'Tomato',
-        startDate: new Date().toISOString(),
-        priority: 'HIGH',
-        completed: false
-      },
-      {
-        id: '2',
-        title: 'Fertilizer Application',
-        description: 'Apply NPK fertilizer to wheat field',
-        taskType: 'FERTILIZATION',
-        crop: 'Wheat',
-        startDate: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-        priority: 'MEDIUM',
-        completed: false
-      }
-    ];
-    
-    res.json({
-      success: true,
-      data: mockTasks
+    const userId = req.user?.userId;
+    if (!userId) {
+      res.status(401).json({ success: false, message: 'Authentication required' });
+      return;
+    }
+
+    const tasks = await calendarTaskService.listTasks(userId, {
+      startDate: typeof req.query.startDate === 'string' ? req.query.startDate : undefined,
+      endDate: typeof req.query.endDate === 'string' ? req.query.endDate : undefined,
+      completed: typeof req.query.completed === 'string' ? req.query.completed : undefined,
     });
-  } catch (error) {
-    res.status(500).json({ success: false, message: 'Internal server error' });
+
+    res.json({ success: true, data: tasks });
+  } catch (error: any) {
+    console.error('Legacy GET /api/calendar/tasks error:', error?.message);
+    res.status(500).json({ success: false, message: 'Failed to retrieve calendar tasks' });
   }
 });
 
-/**
- * @swagger
- * /api/calendar/tasks:
- *   post:
- *     summary: Create a new task
- *     tags: [Calendar]
- *     security:
- *       - bearerAuth: []
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             properties:
- *               title:
- *                 type: string
- *               description:
- *                 type: string
- *               taskType:
- *                 type: string
- *               crop:
- *                 type: string
- *               startDate:
- *                 type: string
- *                 format: date-time
- *               priority:
- *                 type: string
- *     responses:
- *       201:
- *         description: Task created
- */
-router.post('/tasks', auth, async (req, res): Promise<void> => {
+router.post('/tasks', auth, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { title, description, taskType, crop, startDate, priority } = req.body;
-    
-    const newTask = {
-      id: Date.now().toString(),
-      title,
-      description,
-      taskType,
-      crop,
-      startDate,
-      priority: priority || 'MEDIUM',
-      completed: false,
-      createdAt: new Date().toISOString()
-    };
-    
-    res.status(201).json({
-      success: true,
-      data: newTask
-    });
-  } catch (error) {
-    res.status(500).json({ success: false, message: 'Internal server error' });
+    const userId = req.user?.userId;
+    if (!userId) {
+      res.status(401).json({ success: false, message: 'Authentication required' });
+      return;
+    }
+
+    const task = await calendarTaskService.createTask(userId, req.body);
+    res.status(201).json({ success: true, data: task });
+  } catch (error: any) {
+    const isValidation = /required|valid|characters|earlier/i.test(String(error?.message || ''));
+    if (isValidation) {
+      res.status(400).json({ success: false, message: error.message });
+      return;
+    }
+    console.error('Legacy POST /api/calendar/tasks error:', error?.message);
+    res.status(500).json({ success: false, message: 'Failed to create calendar task' });
+  }
+});
+
+async function handleUpdate(req: AuthRequest, res: Response): Promise<void> {
+  try {
+    const userId = req.user?.userId;
+    if (!userId) {
+      res.status(401).json({ success: false, message: 'Authentication required' });
+      return;
+    }
+
+    const outcome = await calendarTaskService.updateTask(req.params.id, userId, req.body);
+    if (outcome.status === 'not_found') {
+      res.status(404).json({ success: false, message: 'Calendar task not found' });
+      return;
+    }
+    if (outcome.status === 'forbidden') {
+      res.status(403).json({ success: false, message: 'Access denied to this calendar task' });
+      return;
+    }
+
+    res.json({ success: true, data: outcome.task });
+  } catch (error: any) {
+    const isValidation = /required|valid|characters|earlier/i.test(String(error?.message || ''));
+    if (isValidation) {
+      res.status(400).json({ success: false, message: error.message });
+      return;
+    }
+    console.error('Legacy UPDATE /api/calendar/tasks error:', error?.message);
+    res.status(500).json({ success: false, message: 'Failed to update calendar task' });
+  }
+}
+
+router.put('/tasks/:id', auth, handleUpdate);
+router.patch('/tasks/:id', auth, handleUpdate);
+
+router.delete('/tasks/:id', auth, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const userId = req.user?.userId;
+    if (!userId) {
+      res.status(401).json({ success: false, message: 'Authentication required' });
+      return;
+    }
+
+    const outcome = await calendarTaskService.deleteTask(req.params.id, userId);
+    if (outcome === 'not_found') {
+      res.status(404).json({ success: false, message: 'Calendar task not found' });
+      return;
+    }
+    if (outcome === 'forbidden') {
+      res.status(403).json({ success: false, message: 'Access denied to this calendar task' });
+      return;
+    }
+
+    res.json({ success: true, message: 'Calendar task deleted' });
+  } catch (error: any) {
+    console.error('Legacy DELETE /api/calendar/tasks error:', error?.message);
+    res.status(500).json({ success: false, message: 'Failed to delete calendar task' });
   }
 });
 

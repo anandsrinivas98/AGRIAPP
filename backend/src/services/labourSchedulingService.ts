@@ -34,12 +34,18 @@ class LabourSchedulingService {
     });
   }
 
-  // Create a new worker
+  // Create a new worker (explicit allowlist — prevents mass assignment)
   async createWorker(userId: string, data: any) {
     return await prisma.worker.create({
       data: {
         userId,
-        ...data,
+        firstName: String(data.firstName).trim(),
+        lastName: String(data.lastName).trim(),
+        phone: String(data.phone).trim(),
+        email: typeof data.email === 'string' && data.email.trim() ? data.email.trim() : null,
+        skills: Array.isArray(data.skills) ? data.skills.map(String) : [],
+        hourlyRate: Number(data.hourlyRate),
+        availability: data.availability && typeof data.availability === 'object' ? data.availability : {},
       },
     });
   }
@@ -78,12 +84,22 @@ class LabourSchedulingService {
     });
   }
 
-  // Create a labour task
+  // Create a labour task (explicit allowlist — prevents mass assignment)
   async createTask(userId: string, data: any) {
     const task = await prisma.labourTask.create({
       data: {
         userId,
-        ...data,
+        title: String(data.title).trim(),
+        description: typeof data.description === 'string' ? data.description.trim() : null,
+        taskType: String(data.taskType).trim(),
+        crop: typeof data.crop === 'string' ? data.crop.trim() : null,
+        location: String(data.location).trim(),
+        priority: data.priority || 'MEDIUM',
+        requiredWorkers: Number(data.requiredWorkers),
+        requiredSkills: Array.isArray(data.requiredSkills) ? data.requiredSkills.map(String) : [],
+        estimatedHours: Number(data.estimatedHours),
+        startDate: new Date(data.startDate),
+        endDate: new Date(data.endDate),
       },
     });
 
@@ -187,10 +203,34 @@ class LabourSchedulingService {
     }
   }
 
-  // Create a shift
-  async createShift(data: any) {
+  // Create a shift (strict owner check on both worker and task)
+  async createShift(userId: string, data: any) {
+    const [worker, task] = await Promise.all([
+      prisma.worker.findUnique({ where: { id: String(data.workerId) } }),
+      prisma.labourTask.findUnique({ where: { id: String(data.taskId) } }),
+    ]);
+
+    if (!worker || !task) {
+      const err: any = new Error('Worker or task not found');
+      err.statusCode = 404;
+      throw err;
+    }
+    if (worker.userId !== userId || task.userId !== userId) {
+      const err: any = new Error('Access denied: you do not own this worker or task');
+      err.statusCode = 403;
+      throw err;
+    }
+
     return await prisma.shift.create({
-      data,
+      data: {
+        workerId: worker.id,
+        taskId: task.id,
+        date: new Date(data.date),
+        startTime: new Date(data.startTime),
+        endTime: new Date(data.endTime),
+        breakMinutes: Number.isFinite(Number(data.breakMinutes)) ? Math.max(0, Number(data.breakMinutes)) : 0,
+        notes: typeof data.notes === 'string' ? data.notes.trim().slice(0, 500) : null,
+      },
       include: {
         worker: true,
         task: true,
@@ -198,8 +238,23 @@ class LabourSchedulingService {
     });
   }
 
-  // Update shift status
-  async updateShiftStatus(shiftId: string, status: string, actualTimes?: any) {
+  // Update shift status (strict owner check)
+  async updateShiftStatus(userId: string, shiftId: string, status: string, actualTimes?: any) {
+    const shift = await prisma.shift.findUnique({
+      where: { id: shiftId },
+      include: { task: true },
+    });
+    if (!shift) {
+      const err: any = new Error('Shift not found');
+      err.statusCode = 404;
+      throw err;
+    }
+    if (shift.task.userId !== userId) {
+      const err: any = new Error('Access denied: you do not own this shift');
+      err.statusCode = 403;
+      throw err;
+    }
+
     const updateData: any = { status };
     
     if (actualTimes?.actualStart) {
@@ -209,13 +264,10 @@ class LabourSchedulingService {
       updateData.actualEnd = new Date(actualTimes.actualEnd);
       
       // Calculate overtime
-      const shift = await prisma.shift.findUnique({ where: { id: shiftId } });
-      if (shift) {
-        const scheduledHours = (shift.endTime.getTime() - shift.startTime.getTime()) / (1000 * 60 * 60);
-        const actualHours = (updateData.actualEnd.getTime() - (shift.actualStart || shift.startTime).getTime()) / (1000 * 60 * 60);
-        const overtime = Math.max(0, actualHours - scheduledHours);
-        updateData.overtimeHours = overtime;
-      }
+      const scheduledHours = (shift.endTime.getTime() - shift.startTime.getTime()) / (1000 * 60 * 60);
+      const actualHours = (updateData.actualEnd.getTime() - (shift.actualStart || shift.startTime).getTime()) / (1000 * 60 * 60);
+      const overtime = Math.max(0, actualHours - scheduledHours);
+      updateData.overtimeHours = overtime;
     }
 
     return await prisma.shift.update({
@@ -275,8 +327,20 @@ class LabourSchedulingService {
     }
   }
 
-  // Mark alert as read
-  async markAlertRead(alertId: string) {
+  // Mark alert as read (strict owner check)
+  async markAlertRead(userId: string, alertId: string) {
+    const alert = await prisma.scheduleAlert.findUnique({ where: { id: alertId } });
+    if (!alert) {
+      const err: any = new Error('Alert not found');
+      err.statusCode = 404;
+      throw err;
+    }
+    if (alert.userId !== userId) {
+      const err: any = new Error('Access denied: you do not own this alert');
+      err.statusCode = 403;
+      throw err;
+    }
+
     return await prisma.scheduleAlert.update({
       where: { id: alertId },
       data: { isRead: true },

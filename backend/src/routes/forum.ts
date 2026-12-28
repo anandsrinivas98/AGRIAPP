@@ -7,6 +7,15 @@ import { AuthRequest } from '../shared/types/auth';
 
 const router = express.Router();
 
+function handleForumError(res: Response, error: any, fallbackMessage: string) {
+  if (error?.message === 'Unauthorized') {
+    res.status(403).json({ error: 'Unauthorized' });
+    return;
+  }
+  console.error(`[forum] ${fallbackMessage}:`, error);
+  res.status(500).json({ error: fallbackMessage });
+}
+
 // ==================== CATEGORIES ====================
 
 router.get('/categories', async (req, res: Response) => {
@@ -14,7 +23,7 @@ router.get('/categories', async (req, res: Response) => {
     const categories = await forumService.getCategories();
     res.json(categories);
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    handleForumError(res, error, 'Failed to retrieve forum categories');
   }
 });
 
@@ -47,7 +56,7 @@ router.get('/threads/:slug', async (req: AuthRequest, res: Response): Promise<vo
     }
     res.json(thread);
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    handleForumError(res, error, 'Failed to retrieve thread');
   }
 });
 
@@ -68,7 +77,7 @@ router.post(
       const thread = await forumService.createThread(req.user!.userId, req.body);
       res.status(201).json(thread);
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      handleForumError(res, error, 'Failed to create thread');
     }
   }
 );
@@ -85,7 +94,7 @@ router.patch(
       );
       res.json(thread);
     } catch (error: any) {
-      res.status(error.message === 'Unauthorized' ? 403 : 500).json({ error: error.message });
+      handleForumError(res, error, 'Failed to update thread');
     }
   }
 );
@@ -98,7 +107,7 @@ router.delete(
       await forumService.deleteThread(req.params.id, req.user!.userId);
       res.json({ message: 'Thread deleted successfully' });
     } catch (error: any) {
-      res.status(error.message === 'Unauthorized' ? 403 : 500).json({ error: error.message });
+      handleForumError(res, error, 'Failed to delete thread');
     }
   }
 );
@@ -120,7 +129,7 @@ router.post(
       const reply = await forumService.createReply(req.user!.userId, req.body);
       res.status(201).json(reply);
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      handleForumError(res, error, 'Failed to post reply');
     }
   }
 );
@@ -136,7 +145,7 @@ router.patch(
       );
       res.json(reply);
     } catch (error: any) {
-      res.status(error.message === 'Unauthorized' ? 403 : 500).json({ error: error.message });
+      handleForumError(res, error, 'Failed to mark best answer');
     }
   }
 );
@@ -156,7 +165,7 @@ router.post(
       const result = await forumService.toggleLike(req.user!.userId, req.body);
       res.json(result);
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      handleForumError(res, error, 'Failed to update like');
     }
   }
 );
@@ -176,7 +185,7 @@ router.get('/marketplace', async (req, res: Response) => {
     res.json(listings);
   } catch (error: any) {
     console.error('Error getting marketplace:', error);
-    res.status(500).json({ error: error.message, details: error.stack });
+    res.status(500).json({ error: 'Failed to retrieve marketplace listings' });
   }
 });
 
@@ -201,7 +210,7 @@ router.post(
       );
       res.status(201).json(listing);
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      handleForumError(res, error, 'Failed to create marketplace listing');
     }
   }
 );
@@ -218,7 +227,7 @@ router.patch(
       );
       res.json(listing);
     } catch (error: any) {
-      res.status(error.message === 'Unauthorized' ? 403 : 500).json({ error: error.message });
+      handleForumError(res, error, 'Failed to update marketplace listing');
     }
   }
 );
@@ -235,7 +244,7 @@ router.get('/knowledge', async (req, res: Response) => {
     res.json(articles);
   } catch (error: any) {
     console.error('Error getting knowledge articles:', error);
-    res.status(500).json({ error: error.message, details: error.stack });
+    res.status(500).json({ error: 'Failed to retrieve knowledge articles' });
   }
 });
 
@@ -248,7 +257,7 @@ router.get('/knowledge/:slug', async (req, res: Response): Promise<void> => {
     }
     res.json(article);
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    handleForumError(res, error, 'Failed to retrieve knowledge article');
   }
 });
 
@@ -263,7 +272,7 @@ router.get('/expert-sessions', async (req, res: Response) => {
     const sessions = await forumService.getExpertSessions(filters);
     res.json(sessions);
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    handleForumError(res, error, 'Failed to retrieve expert sessions');
   }
 });
 
@@ -278,7 +287,7 @@ router.post(
       );
       res.status(201).json(registration);
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      handleForumError(res, error, 'Failed to register for expert session');
     }
   }
 );
@@ -290,7 +299,7 @@ router.get('/reputation/:userId', async (req, res: Response) => {
     const reputation = await forumService.getUserReputation(req.params.userId);
     res.json(reputation);
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    handleForumError(res, error, 'Failed to retrieve user reputation');
   }
 });
 
@@ -301,7 +310,7 @@ router.get('/stats', async (req, res: Response) => {
     const stats = await forumService.getForumStats();
     res.json(stats);
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    handleForumError(res, error, 'Failed to retrieve forum stats');
   }
 });
 

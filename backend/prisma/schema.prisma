@@ -67,6 +67,8 @@ model User {
   expertSessions   ExpertSession[]
   sessionParticipations SessionParticipant[]
   reputation       UserReputation?
+  refreshSessions  RefreshSession[]
+  deviceTokens     DeviceToken[]
 
   @@map("users")
 }
@@ -770,4 +772,42 @@ enum ParticipantStatus {
   ATTENDED
   MISSED
   CANCELLED
+}
+
+// ==================== MOBILE AUTH & NOTIFICATIONS ====================
+
+model RefreshSession {
+  id           String    @id @default(cuid())
+  userId       String
+  familyId     String
+  tokenHash    String    @unique
+  platform     String?
+  userAgent    String?
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_sessions")
+}
+
+model DeviceToken {
+  id         String   @id @default(cuid())
+  userId     String
+  token      String   @unique
+  platform   String   // android | ios
+  appVersion String?
+  locale     String?  @default("en")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("device_tokens")
 }

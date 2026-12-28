@@ -21,6 +21,15 @@ export const authenticate = (req: AuthRequest, res: Response, next: NextFunction
 
     // Verify token with explicit algorithm check
     const decoded = jwt.verify(token, config.jwt.secret, { algorithms: ['HS256'] }) as any;
+
+    // Reject refresh/reset tokens from being used as access tokens
+    if (decoded.type && decoded.type !== 'access') {
+      res.status(401).json({
+        error: 'Invalid token type.',
+      });
+      return;
+    }
+
     req.user = decoded;
     
     next();

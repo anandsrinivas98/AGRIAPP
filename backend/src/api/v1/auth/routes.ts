@@ -1,63 +1,52 @@
 import { Router } from 'express';
+import { body } from 'express-validator';
 import { AuthController } from './controller';
 import { validateRegistration, validateLogin, validatePasswordReset } from './validators';
 import { authLimiter, otpLimiter } from '../../../middleware/rateLimiter';
+import { authenticate } from '../../../middleware/auth';
+import { validate } from '../../../middleware/validation';
 
 const router = Router();
 const authController = new AuthController();
 
-/**
- * @swagger
- * /api/v1/auth/register:
- *   post:
- *     summary: Register a new user
- *     tags: [Authentication]
- */
 router.post('/register', authLimiter, validateRegistration, authController.register);
-
-/**
- * @swagger
- * /api/v1/auth/verify-email:
- *   post:
- *     summary: Verify email with OTP
- *     tags: [Authentication]
- */
 router.post('/verify-email', otpLimiter, authController.verifyEmail);
-
-/**
- * @swagger
- * /api/v1/auth/login:
- *   post:
- *     summary: Login user
- *     tags: [Authentication]
- */
+router.post(
+  '/resend-otp',
+  otpLimiter,
+  [body('email').isEmail().normalizeEmail().withMessage('Please provide a valid email address'), validate],
+  authController.resendOtp
+);
 router.post('/login', authLimiter, validateLogin, authController.login);
-
-/**
- * @swagger
- * /api/v1/auth/forgot-password:
- *   post:
- *     summary: Request password reset
- *     tags: [Authentication]
- */
 router.post('/forgot-password', authLimiter, authController.forgotPassword);
-
-/**
- * @swagger
- * /api/v1/auth/reset-password:
- *   post:
- *     summary: Reset password with token
- *     tags: [Authentication]
- */
 router.post('/reset-password', authLimiter, validatePasswordReset, authController.resetPassword);
-
-/**
- * @swagger
- * /api/v1/auth/refresh:
- *   post:
- *     summary: Refresh access token
- *     tags: [Authentication]
- */
 router.post('/refresh', authLimiter, authController.refreshToken);
+router.post('/logout', authController.logout);
+
+// Authenticated session & account management endpoints (store-compliant account deletion)
+router.post('/logout-all', authenticate, authController.logoutAll);
+router.get('/me', authenticate, authController.getMe);
+router.put(
+  '/me',
+  authenticate,
+  [
+    body('firstName').optional().trim().isLength({ min: 2, max: 50 }),
+    body('lastName').optional().trim().isLength({ min: 2, max: 50 }),
+    body('phone').optional().trim().isLength({ max: 20 }),
+    validate,
+  ],
+  authController.updateMe
+);
+router.delete(
+  '/me',
+  authenticate,
+  authLimiter,
+  [
+    body('password').notEmpty().withMessage('Password confirmation is required'),
+    body('confirmation').equals('DELETE').withMessage('Confirmation must equal DELETE'),
+    validate,
+  ],
+  authController.deleteMe
+);
 
 export default router;

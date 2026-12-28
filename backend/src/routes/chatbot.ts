@@ -35,13 +35,35 @@ function optionalAuth(req: Request, res: Response, next: NextFunction): void {
     let token = req.header('Authorization')?.replace('Bearer ', '');
     if (!token) token = req.cookies?.token;
     if (token) {
-      const decoded = jwt.verify(token, config.jwt.secret) as any;
-      req.user = decoded;
+      const decoded = jwt.verify(token, config.jwt.secret, { algorithms: ['HS256'] }) as any;
+      if (!decoded.type || decoded.type === 'access') {
+        req.user = decoded;
+      }
     }
   } catch {
     // Invalid or missing token — continue as guest
   }
   next();
+}
+
+/**
+ * Validate image magic bytes (JPEG/PNG/GIF/WEBP) to reject disguised non-image uploads.
+ */
+function hasValidImageMagicBytes(filePath: string): boolean {
+  try {
+    const buffer = Buffer.alloc(12);
+    const fd = fs.openSync(filePath, 'r');
+    fs.readSync(fd, buffer, 0, 12, 0);
+    fs.closeSync(fd);
+
+    if (buffer[0] === 0xFF && buffer[1] === 0xD8 && buffer[2] === 0xFF) return true; // JPEG
+    if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4E && buffer[3] === 0x47) return true; // PNG
+    if (buffer.toString('ascii', 0, 4) === 'GIF8') return true; // GIF
+    if (buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP') return true; // WEBP
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 const router = Router();
@@ -55,8 +77,10 @@ const chatRateLimit = rateLimit({
   legacyHeaders: false,
 });
 
-// Initialize vector service
-vectorService.initialize().catch(console.error);
+// Initialize vector service (skip during automated Jest tests to avoid open network handles)
+if (process.env.NODE_ENV !== 'test' && !process.env.JEST_WORKER_ID) {
+  vectorService.initialize().catch(console.error);
+}
 
 // Configure multer for file uploads
 const storage = multer.diskStorage({
@@ -548,10 +572,15 @@ router.post('/', chatRateLimit, optionalAuth, upload.fields([
         : conversationHistory ? JSON.parse(conversationHistory) : [];
     } catch { history = []; }
 
-    // ── 2. Process image upload (Gemini Vision) ──────────────────────────────
+    // ── 2. Process image upload (magic-byte check + Gemini Vision) ───────────
     let imageAnalysis = '';
     if (files?.image?.[0]) {
       const imgPath = files.image[0].path;
+      if (!hasValidImageMagicBytes(imgPath)) {
+        try { fs.unlinkSync(imgPath); } catch {}
+        res.status(400).json({ success: false, message: 'Invalid image file content. Upload a valid JPEG, PNG, GIF, or WebP image.' });
+        return;
+      }
       imageAnalysis = await analyzeImage(imgPath, `img_${Date.now()}`);
       try { fs.unlinkSync(imgPath); } catch {}
     }
@@ -585,9 +614,28 @@ router.post('/', chatRateLimit, optionalAuth, upload.fields([
       const cached = await cacheService.get<string>(cacheKey);
       if (cached) {
         console.log('⚡ Cache hit:', message.substring(0, 40));
-        await chatHistoryService.saveMessage(chatSessionId, chatUserId, message, 'user');
-        await chatHistoryService.saveMessage(chatSessionId, chatUserId, cached, 'assistant');
-        res.json({ success: true, data: { response: cached, sessionId: chatSessionId, cached: true, timestamp: new Date().toLocaleString() } });
+        let historyPersisted = true;
+        try {
+          await chatHistoryService.saveMessage(chatSessionId, chatUserId, message, 'user');
+          await chatHistoryService.saveMessage(chatSessionId, chatUserId, cached, 'assistant');
+        } catch (saveErr: any) {
+          historyPersisted = false;
+          console.warn('⚠️ Chat cache-hit persistence skipped:', saveErr?.message);
+        }
+        res.json({
+          success: true,
+          data: {
+            response: cached,
+            sessionId: chatSessionId,
+            mode: 'llm',
+            source: 'cache',
+            model: 'cache',
+            isFallback: false,
+            cached: true,
+            historyPersisted,
+            timestamp: new Date().toLocaleString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, month: 'short', day: 'numeric' }),
+          },
+        });
         return;
       }
     }
@@ -629,21 +677,39 @@ router.post('/', chatRateLimit, optionalAuth, upload.fields([
     }));
 
     let aiResponse: string;
+    let source: 'gemini' | 'openrouter' | 'fallback' = 'fallback';
+    let model = 'local-fallback';
+    let isFallback = false;
+    let fallbackReason: string | undefined;
+
     try {
-      aiResponse = await geminiService.generateResponse(enrichedMessage, contextForAI, chatHistory);
+      const gen = await geminiService.generateResponseWithMeta(enrichedMessage, contextForAI, chatHistory);
+      aiResponse = gen.text;
+      source = gen.source;
+      model = gen.model;
     } catch (err: any) {
-      console.error('AI generation error:', err);
+      console.error('AI generation error:', err?.message || err);
       aiResponse = generateFallbackResponse(message, analyzeUserIntent(message));
+      source = 'fallback';
+      model = 'local-fallback';
+      isFallback = true;
+      fallbackReason = 'AI providers temporarily unavailable. Showing guided offline response.';
     }
 
-    // ── 8. Cache plain LLM responses ─────────────────────────────────────────
-    if (cacheKey && aiResponse && !imageAnalysis && !isDocQuery) {
+    // ── 8. Cache ONLY live LLM responses (never cache fallback text!) ────────
+    if (cacheKey && aiResponse && !isFallback && !imageAnalysis && !isDocQuery) {
       await cacheService.set(cacheKey, aiResponse, 3600);
     }
 
-    // ── 9. Save to history ───────────────────────────────────────────────────
-    await chatHistoryService.saveMessage(chatSessionId, chatUserId, message, 'user');
-    await chatHistoryService.saveMessage(chatSessionId, chatUserId, aiResponse, 'assistant');
+    // ── 9. Save to history (non-fatal for guest/DB hiccups so live AI reply isn't discarded) ──
+    let historyPersisted = true;
+    try {
+      await chatHistoryService.saveMessage(chatSessionId, chatUserId, message, 'user');
+      await chatHistoryService.saveMessage(chatSessionId, chatUserId, aiResponse, 'assistant');
+    } catch (saveErr: any) {
+      historyPersisted = false;
+      console.warn('⚠️ Chat history persistence skipped:', saveErr?.message);
+    }
 
     res.json({
       success: true,
@@ -651,26 +717,43 @@ router.post('/', chatRateLimit, optionalAuth, upload.fields([
         response: aiResponse,
         sessionId: chatSessionId,
         mode: imageAnalysis ? 'vision' : isDocQuery ? 'rag' : 'llm',
+        source,
+        model,
+        isFallback,
+        ...(fallbackReason ? { fallbackReason } : {}),
+        historyPersisted,
         timestamp: new Date().toLocaleString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, month: 'short', day: 'numeric' }),
       },
     });
 
   } catch (error: any) {
     console.error('Chatbot error:', error);
-    res.status(500).json({ success: false, message: 'Failed to generate response', error: error.message });
+    res.status(500).json({ success: false, message: 'Failed to generate response' });
   }
 });
 
 /**
- * Get chat history for a session
+ * Get chat history for a session (strict ownership enforced)
  * GET /api/chatbot/history/:sessionId
  */
 router.get('/history/:sessionId', auth, async (req, res): Promise<void> => {
   try {
     const { sessionId } = req.params;
-    const userId = req.user?.userId || 'guest';
+    const userId = req.user?.userId;
+    if (!userId) {
+      res.status(401).json({ success: false, message: 'Authentication required' });
+      return;
+    }
 
-    const history = await chatHistoryService.getReadableHistory(sessionId, userId);
+    const ownership = await chatHistoryService.verifySessionOwnership(sessionId, userId);
+    if (ownership === 'forbidden') {
+      res.status(403).json({ success: false, message: 'Access denied to this chat session' });
+      return;
+    }
+
+    const history = ownership === 'owned'
+      ? await chatHistoryService.getReadableHistory(sessionId, userId)
+      : [];
 
     res.json({
       success: true,
@@ -684,8 +767,7 @@ router.get('/history/:sessionId', auth, async (req, res): Promise<void> => {
     console.error('Get history error:', error);
     res.status(500).json({
       success: false,
-      message: 'Failed to retrieve chat history',
-      error: error.message
+      message: 'Failed to retrieve chat history'
     });
   }
 });
@@ -716,29 +798,36 @@ router.get('/sessions', auth, async (req, res): Promise<void> => {
     console.error('Get sessions error:', error);
     res.status(500).json({
       success: false,
-      message: 'Failed to retrieve sessions',
-      error: error.message
+      message: 'Failed to retrieve sessions'
     });
   }
 });
 
 /**
- * Clear chat history for a session
+ * Clear chat history for a session (authenticated & owner-verified)
  * DELETE /api/chatbot/history/:sessionId
  */
-router.delete('/history/:sessionId', async (req, res): Promise<void> => {
+router.delete('/history/:sessionId', auth, async (req, res): Promise<void> => {
   try {
     const { sessionId } = req.params;
+    const userId = req.user?.userId;
+    if (!userId) {
+      res.status(401).json({ success: false, message: 'Authentication required' });
+      return;
+    }
 
-    await Promise.all([
-      chatHistoryService.clearHistory(sessionId),
-      documentService.clearSessionDocs(sessionId),
-    ]);
+    const clearResult = await chatHistoryService.clearHistory(sessionId, userId);
+    if (clearResult.status === 'forbidden') {
+      res.status(403).json({ success: false, message: 'Access denied: you do not own this chat session' });
+      return;
+    }
+
+    await documentService.clearSessionDocs(sessionId);
 
     res.json({ success: true, message: 'Chat history cleared successfully' });
   } catch (error: any) {
     console.error('Clear history error:', error);
-    res.status(500).json({ success: false, message: 'Failed to clear chat history', error: error.message });
+    res.status(500).json({ success: false, message: 'Failed to clear chat history' });
   }
 });
 
