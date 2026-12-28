@@ -19,13 +19,11 @@
     "db:enable-rls": "ts-node src/scripts/enableRls.ts"
   },
   "dependencies": {
-    "@chroma-core/default-embed": "^0.1.9",
     "@getbrevo/brevo": "^5.0.3",
     "@google/generative-ai": "^0.24.1",
     "@prisma/client": "^5.7.1",
     "axios": "^1.6.2",
     "bcryptjs": "^2.4.3",
-    "chromadb": "^3.1.6",
     "compression": "^1.7.4",
     "cookie-parser": "^1.4.6",
     "cors": "^2.8.5",
